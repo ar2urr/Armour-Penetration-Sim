@@ -1,15 +1,16 @@
 # side view of a drawn shell that hits drawn armour
 extends "res://ui/view.gd"
 
+const Deform = preload("res://ui/deform.gd")
 const Materials = preload("res://solver/materials.gd")
 const Shapes = preload("res://solver/shapes.gd")
 
 signal aimed(height)
 
 # when each part of the shot ends, in seconds
-const FLY_END = 0.35
-const HOLE_END = 0.8
-const SHOT_END = 1.6
+const FLY_END = 0.6
+const HOLE_END = 1.6
+const SHOT_END = 2.8
 
 var shell = null
 var info = {}
@@ -19,6 +20,8 @@ var layers = []
 var aim = Vector2.ZERO
 var direction = Vector2.RIGHT
 var result = null
+# how many times slower the shot is shown
+var slow = 1
 var time = 0.0
 var zoom = 1.0
 var origin = Vector2.ZERO
@@ -39,8 +42,14 @@ func show_shot(new_result):
 	time = 0.0
 	set_process(true)
 
+# change the speed, a shot that is already over is shown again
+func set_slow(times):
+	slow = times
+	if result != null and time >= SHOT_END:
+		show_shot(result)
+
 func _process(delta):
-	time += delta
+	time += delta / slow
 	if time > SHOT_END:
 		time = SHOT_END
 		set_process(false)
@@ -87,7 +96,26 @@ func hole_end():
 		if result["ricochet"]:
 			share *= 0.2
 		end = lerp(layers[i]["start_mm"], layers[i]["end_mm"], share)
-	return lerp(layers[0]["start_mm"], end, clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0))
+	# the part that goes in starts behind the cap or the body around it
+	return Deform.way_in(layers[0]["start_mm"], end, gap(), clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0))
+
+# distance between the tip of the whole shell and the tip of the part that goes in
+func gap():
+	if info["kind"] == "heat":
+		return 0.0
+	var front = -INF
+	for i in range(shell["parts"].size()):
+		if shell["parts"][i]["material"] != "empty":
+			front = max(front, tip_of(i))
+	return front - tip_of(info["penetrator"])
+
+# where the tip is at this moment, also after it went through
+func nose_now():
+	var nose = hole_end()
+	if result["perforated"] and time > HOLE_END:
+		var way = size.x / zoom if info["kind"] == "heat" else 0.6 * max(info["length_mm"], 0.3 * size.x / zoom)
+		nose += way * (time - HOLE_END) / (SHOT_END - HOLE_END)
+	return nose
 
 func fill(points, color):
 	# very small shapes can't be drawn
@@ -97,6 +125,11 @@ func fill(points, color):
 func part_color(material):
 	var group = Materials.materials[material]["group"] if Materials.materials.has(material) else ""
 	return Look.material_color(material, group)
+
+func shell_color(material):
+	if material == "armour_steel":
+		return Look.SHELL_STEEL
+	return Look.SHELL_STEEL.darkened(0.25) if material == "mild_steel" else part_color(material)
 
 func part_points(part):
 	var points = PackedVector2Array()
@@ -109,53 +142,107 @@ func draw_picture():
 		return
 	fit()
 	pen.draw_line(on_line(-20000), on_line(20000), Color(Look.LINE, 0.8), thin())
-	for part in armour["parts"]:
-		var points = part_points(part)
+	var shapes = bent_shapes()
+	for i in range(shapes.size()):
+		var part = armour["parts"][i]
+		var points = shapes[i].duplicate()
 		var color = part_color(part["material"])
 		fill(points, Look.PANEL if part["material"] == "empty" else color)
 		points.append(points[0])
 		if smooth and part["material"] != "empty":
 			pen.draw_polyline(points, color.darkened(0.4), 1.0, smooth)
 	if result != null and time > FLY_END:
-		draw_hole()
+		draw_hole(shapes)
 	if not info["problems"].is_empty():
 		return
 	draw_shell_now()
 	if result != null and result["perforated"] and time > HOLE_END and not layers.is_empty():
 		draw_fragments()
 
-func draw_hole():
-	var end = hole_end()
+func hole_radius():
 	var radius = info["width_mm"] / 2
 	if info["kind"] == "heat":
 		# the jet makes a hole about 5 times thinner than the cone
 		radius /= 5
-	radius = max(radius, 1.5 / zoom)
+	if info["kind"] == "rod":
+		# the tip of a rod gets a bit wider while it is used up
+		radius *= 1.15
+	return max(radius, 1.5 / zoom)
+
+# shape of the tip in pixels, the hole is cut with it
+func profile():
+	var radius = hole_radius() * zoom
+	if info["kind"] == "heat":
+		return Deform.round_profile(radius, 3 * radius)
+	if info["kind"] == "rod":
+		return Deform.round_profile(radius, radius)
+	var points = shell["parts"][info["penetrator"]]["points"]
+	var front = tip_of(info["penetrator"])
+	var edge = []
+	for i in range(points.size() + 1):
+		var p = points[i % points.size()]
+		edge.append(Vector2(front - p[0], p[1]) * zoom)
+	return Deform.make_profile(edge, info["working_mm"] * zoom)
+
+# the shape of every part at this moment
+func bent_shapes():
+	var shapes = []
+	for part in armour["parts"]:
+		shapes.append(part_points(part))
+	if result == null or time <= FLY_END:
+		return shapes
+	var end = nose_now()
+	var radius = hole_radius() * zoom
+	var tip = profile()
+	var settle = smoothstep(HOLE_END, HOLE_END + 0.4, time)
 	for i in range(min(layers.size(), result["layers"].size())):
-		# make it a bit longer at the front, so slanted sides are cut completely
+		var layer = layers[i]
+		var reached = clamp((end - layer["start_mm"]) / (layer["end_mm"] - layer["start_mm"]), 0.0, 1.0)
+		if reached == 0:
+			break
+		var size = Deform.bend_size(result["layers"][i], layer["thickness_mm"] * zoom, radius, reached, settle)
+		Deform.hold(size, i > 0 and layer["start_mm"] - layers[i - 1]["end_mm"] < 1,
+				i + 1 < layers.size() and layers[i + 1]["start_mm"] - layer["end_mm"] < 1)
+		shapes[layer["part"]] = Deform.bend(shapes[layer["part"]], to_screen(aim), Vector2(direction.x, -direction.y),
+				layer["start_mm"] * zoom, layer["end_mm"] * zoom, radius, size,
+				Deform.radius_at(tip, (end - layer["start_mm"]) * zoom), Deform.radius_at(tip, (end - layer["end_mm"]) * zoom))
+	return shapes
+
+func draw_hole(shapes):
+	var end = nose_now()
+	var radius = hole_radius()
+	var way = Vector2(direction.x, -direction.y)
+	var tip = profile()
+	# start in front of the armour, because the edge of the hole comes up
+	var back = (min(layers[0]["start_mm"], end) - 5 * radius) * zoom if not layers.is_empty() else 0.0
+	for i in range(min(layers.size(), result["layers"].size())):
 		var from = layers[i]["start_mm"]
 		var to = min(end, layers[i]["end_mm"])
 		if to <= from:
 			break
-		var through = end >= layers[i]["end_mm"]
-		var extra = 3 * radius
 		var details = result["layers"][i]
-		var points = part_points(armour["parts"][layers[i]["part"]])
+		var points = shapes[layers[i]["part"]]
 		if details["breakage"] == "shatters":
 			# in very thick walls the cracks don't get wider forever
 			var widest = min(details["broken_radius_mm"], 2 * info["calibre_mm"])
 			var wide = lerp(radius, max(radius, widest), (to - from) / (layers[i]["end_mm"] - from))
-			draw_inside(points, from, to + (extra if through else 0.0), 1.5 * radius, wide, part_color(layers[i]["material"]).darkened(0.35))
+			draw_inside(points, from, to, 1.5 * radius, wide, part_color(layers[i]["material"]).darkened(0.35))
+		var reached = (to - from) / (layers[i]["end_mm"] - from)
+		for line in Deform.cracks(points, to_screen(aim), way, from * zoom, layers[i]["end_mm"] * zoom,
+				max(radius * zoom, 4.0), reached, details):
+			pen.draw_polyline(line, part_color(layers[i]["material"]).darkened(0.7), 1.5 if smooth else thin(), smooth)
 		if details["melted_percent"] > 0:
-			draw_inside(points, from - extra, to + (extra if through else 0.0), radius + 2.5 / zoom, radius + 2.5 / zoom, Color("d9541e"))
-		draw_inside(points, from - extra, to + (extra if through else 0.0), radius, radius, Look.BACKGROUND)
+			for piece in Geometry2D.intersect_polygons(points, Deform.tunnel(tip, to_screen(aim), way, end * zoom, back, 2.5)):
+				fill(piece, Color("d9541e"))
+		for piece in Geometry2D.intersect_polygons(points, Deform.tunnel(tip, to_screen(aim), way, end * zoom, back)):
+			fill(piece, Look.BACKGROUND)
 
 	# the cracks can't be seen in holes that were already there
 	for part in armour["parts"]:
 		if part["material"] == "empty":
 			fill(part_points(part), Look.PANEL)
 
-# a hole along the line of fire, but only the part of it that is inside of the shape
+# a broken area along the line of fire, but only the part of it that is inside of the shape
 func draw_inside(shape, from, to, radius1, radius2, color):
 	var side = Vector2(-direction.y, direction.x)
 	var hole = PackedVector2Array([to_screen(aim + direction * from + side * radius1), to_screen(aim + direction * to + side * radius2),
@@ -173,31 +260,36 @@ func draw_shell_now():
 		var end = start if not layers.is_empty() else size.x / zoom
 		draw_shell(on_line(lerp(start - 1.2 * info["length_mm"], end, min(1.0, time / FLY_END))), angle, 1.0, false)
 		return
-	var nose = hole_end()
-	var part = clamp((time - HOLE_END) / (SHOT_END - HOLE_END), 0.0, 1.0)
+	var nose = nose_now()
+	var way = Vector2(direction.x, -direction.y)
 	if info["kind"] == "heat":
 		# the shell explodes and only the jet goes on
 		var flash = clamp(1 - (time - FLY_END) / 0.5, 0.0, 1.0)
 		var from = on_line(start - info["standoff_mm"])
 		pen.draw_circle(from, 0.22 * info["length_mm"] * zoom * (1.4 - flash), Color(1, 0.75, 0.35, flash * 0.8))
+		# some of the copper stays behind in the hole
+		var radius = 0.75 * hole_radius() * zoom
+		var jet = Deform.round_profile(radius, 3 * radius)
 		if time < SHOT_END:
-			if result["perforated"]:
-				nose += part * size.x / zoom
-			pen.draw_line(from, on_line(nose), Color("ffb347"), max(2.5, 0.05 * info["width_mm"] * zoom))
+			fill(Deform.tunnel(jet, to_screen(aim), way, nose * zoom, (start - info["standoff_mm"]) * zoom), Color("ffb347"))
+		elif not result["perforated"]:
+			fill(Deform.tunnel(jet, to_screen(aim), way, hole_end() * zoom, start * zoom), Look.material_color("copper", "metal"))
 		return
 	if result["ricochet"]:
 		draw_bounce(start, angle)
 		return
 	var left = 1.0
 	if info["kind"] == "rod":
-		# the rod is used up on the way in
-		var end = result["residual_length_mm"] / info["working_mm"] if result["perforated"] else 0.0
+		# the rod is used up on the way in, a stopped one leaves a short piece at the bottom of the hole
+		var end = result["residual_length_mm"] / info["working_mm"] if result["perforated"] else 1.5 * info["width_mm"] / info["working_mm"]
 		left = lerp(1.0, end, clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0))
-	if result["perforated"]:
-		nose += part * 0.6 * max(info["length_mm"], 0.3 * size.x / zoom)
+	# only fins are pulled along by the part that goes through
+	draw_outer_parts(nose if info["kind"] == "rod" else hole_end(), left, start, angle)
 	if result["shattered"]:
 		draw_pieces(nose, angle)
-	elif left > 0.02:
+	elif info["kind"] == "rod":
+		draw_used_rod(nose, left)
+	else:
 		draw_shell(on_line(nose), angle, left, true)
 
 func draw_bounce(start, angle):
@@ -208,40 +300,94 @@ func draw_bounce(start, angle):
 	var higher = Shapes.cut_parts([armour["parts"][layers[0]["part"]]], [aim.x, aim.y + 5], [direction.x, direction.y])
 	if not higher.is_empty() and higher[0]["start"] < start:
 		turn = -turn
-	draw_shell(on_line(start) + Vector2.from_angle(angle + turn) * way * size.x * 0.4, angle + turn * min(1.0, way * 5), 1.0, true)
+	draw_shell(on_line(start) + Vector2.from_angle(angle + turn) * way * size.x * 0.4, angle + turn * min(1.0, way * 5), 1.0, false)
+
+# caps, fins and the body around a core can't go in, so they get crushed on the front of the armour
+func draw_outer_parts(nose, left, start, angle):
+	# direction of the front of the armour, measured a bit higher up
+	var surface = Vector2(-direction.y, direction.x)
+	var higher = aim + surface * 5
+	var hit = Shapes.cut_parts([armour["parts"][layers[0]["part"]]], [higher.x, higher.y], [direction.x, direction.y])
+	if not hit.is_empty() and abs(hit[0]["start"] - start) < 50:
+		surface = (surface * 5 + direction * (hit[0]["start"] - start)).normalized()
+	var a = aim + direction * start + surface * 5000
+	var b = aim + direction * start - surface * 5000
+	# everything behind the front is cut off
+	var behind = PackedVector2Array([to_screen(a), to_screen(b), to_screen(b + direction * 20000), to_screen(a + direction * 20000)])
+	var front = tip_of(info["penetrator"])
+	if info["kind"] == "rod":
+		# the fins follow the back of the rod until they hit the armour
+		front = Shapes.smallest(shell["parts"][info["penetrator"]]["points"], 0)
+		nose -= info["working_mm"] * left
+		for i in range(shell["parts"].size()):
+			if i != info["penetrator"] and shell["parts"][i]["material"] != "empty":
+				nose = min(nose, start - 0.5 * (tip_of(i) - front))
+	for i in range(shell["parts"].size()):
+		var material = shell["parts"][i]["material"]
+		if i == info["penetrator"] or material == "empty":
+			continue
+		for side in [1, -1]:
+			for piece in Geometry2D.clip_polygons(shell_points(i, side, front, on_line(nose), angle, 1.0), behind):
+				fill(piece, shell_color(material).darkened(0.25))
+
+func tip_of(i):
+	return Shapes.biggest(shell["parts"][i]["points"], 0)
+
+func shell_points(i, side, front, pos, angle, left):
+	var points = PackedVector2Array()
+	for p in shell["parts"][i]["points"]:
+		points.append(pos + (Vector2((p[0] - front) * left, p[1] * side) * zoom).rotated(angle))
+	return points
 
 # pos is where the tip is, after the hit only the part that goes through armour is drawn
 func draw_shell(pos, angle, left, only_core):
 	var front = -INF
 	for i in range(shell["parts"].size()):
 		if (only_core and i == info["penetrator"]) or (not only_core and shell["parts"][i]["material"] != "empty"):
-			front = max(front, Shapes.biggest(shell["parts"][i]["points"], 0))
+			front = max(front, tip_of(i))
 	for i in range(shell["parts"].size()):
 		if only_core and i != info["penetrator"]:
 			continue
 		for side in [1, -1]:
-			var points = PackedVector2Array()
-			for p in shell["parts"][i]["points"]:
-				points.append(pos + (Vector2((p[0] - front) * left, p[1] * side) * zoom).rotated(angle))
-			fill(points, part_color(shell["parts"][i]["material"]))
+			fill(shell_points(i, side, front, pos, angle, left), shell_color(shell["parts"][i]["material"]))
+	if only_core and smooth:
+		# light edge, so dark cores are visible in a dark hole
+		for side in [1, -1]:
+			var edge = PackedVector2Array()
+			for p in shell["parts"][info["penetrator"]]["points"]:
+				if p[1] > 0 or p[0] == front:
+					edge.append(pos + (Vector2((p[0] - front) * left, p[1] * side) * zoom).rotated(angle))
+			if edge.size() > 1:
+				pen.draw_polyline(edge, Look.TEXT, 1.0, true)
+
+# a rod after the hit, the tip is squashed so it fills the hole
+func draw_used_rod(nose, left):
+	var head = hole_radius() * zoom
+	var r = max(info["width_mm"] / 2 * zoom, 1.0)
+	var points = Deform.round_profile(head, head)
+	points.append(Vector2(1.5 * head, head))
+	points.append(Vector2(2.5 * head, r))
+	fill(Deform.tunnel(points, to_screen(aim), Vector2(direction.x, -direction.y), nose * zoom, (nose - info["working_mm"] * left) * zoom),
+			shell_color(shell["parts"][info["penetrator"]]["material"]))
 
 # a shell that broke up
 func draw_pieces(nose, angle):
-	var luck = RandomNumberGenerator.new()
-	# same seed every time, so the pieces don't jump around
-	luck.seed = 4
-	var r = info["width_mm"] / 2 * zoom
-	for i in range(16):
-		var along = nose - luck.randf() * info["working_mm"]
-		var pos = on_line(along) + Vector2(0, luck.randf_range(-0.7, 0.7) * r).rotated(angle)
-		var turn = luck.randf() * TAU
-		var points = PackedVector2Array()
-		for corner in [Vector2(-0.3, -0.15), Vector2(0.3, -0.2), Vector2(0.05, 0.3)]:
-			points.append(pos + (corner * r).rotated(turn))
-		fill(points, part_color(shell["parts"][info["penetrator"]]["material"]))
+	var color = shell_color(shell["parts"][info["penetrator"]]["material"])
+	var broken = clamp((nose - layers[0]["start_mm"]) / info["width_mm"], 0.0, 1.0)
+	var free_from = layers[-1]["end_mm"] * zoom if result["perforated"] else INF
+	for side in [1, -1]:
+		var half = shell_points(info["penetrator"], side, tip_of(info["penetrator"]), on_line(nose), angle, 1.0)
+		for piece in Deform.break_up(half, to_screen(aim), Vector2(direction.x, -direction.y), nose * zoom,
+				info["working_mm"] * zoom, info["width_mm"] / 2 * zoom, free_from, broken):
+			fill(piece["points"], color.lightened(piece["bright"] * 0.35))
 
 func draw_fragments():
-	var part = (time - HOLE_END) / (SHOT_END - HOLE_END)
+	# they start when the tip breaks through the back
+	var nose = nose_now()
+	var opened = layers[-1]["end_mm"] + hole_radius()
+	if nose < opened:
+		return
+	var part = (time - HOLE_END) / (SHOT_END - HOLE_END) * (nose - opened) / (nose - layers[-1]["end_mm"])
 	var fastest = 1.0
 	for f in result["fragments"]:
 		fastest = max(fastest, f["velocity"])

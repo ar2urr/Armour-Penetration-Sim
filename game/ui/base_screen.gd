@@ -113,6 +113,28 @@ func add_check(parent, text, target, key, tooltip = ""):
 		design_changed())
 	parent.add_child(check)
 
+# buttons to watch the shot slower, view is the picture of the shot
+func add_slow_buttons(parent, view):
+	var row = HBoxContainer.new()
+	parent.add_child(row)
+	add_label(row, "Slow motion", Look.MUTED).custom_minimum_size.x = 104
+	var group = ButtonGroup.new()
+	for times in [1, 5, 10, 20, 30]:
+		var button = add_button(row, "Off" if times == 1 else "%dx" % times, func(): view.set_slow(times),
+				"Normal speed" if times == 1 else "%d times slower. After a shot this shows it again." % times)
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = times == 1
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		# five buttons have to fit next to each other
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var color = Look.ACCENT.darkened(0.45) if "pressed" in state else Look.LINE
+			var box = Look.box(color, 6)
+			box.content_margin_left = 2
+			box.content_margin_right = 2
+			button.add_theme_stylebox_override(state, box)
+	return row
+
 func clear(node):
 	for child in node.get_children():
 		node.remove_child(child)

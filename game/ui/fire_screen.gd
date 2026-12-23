@@ -53,6 +53,8 @@ func _ready():
 	columns.add_child(middle)
 	view = FireView.new()
 	view.size_flags_vertical = SIZE_EXPAND_FILL
+	add_slow_buttons(list, view)
+	list.move_child(list.get_child(-1), fire_button.get_index())
 	view.aimed.connect(func(height): aim_number.value = round(height))
 	middle.add_child(view)
 	results = Results.new()

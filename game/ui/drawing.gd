@@ -1,17 +1,20 @@
 # side view of the shell and the armour, drawn to scale
 extends "res://ui/view.gd"
 
+const Deform = preload("res://ui/deform.gd")
 const Materials = preload("res://solver/materials.gd")
 
 # when each part of the shot ends, in seconds
-const FLY_END = 0.35
-const HOLE_END = 0.8
-const SHOT_END = 1.6
+const FLY_END = 0.6
+const HOLE_END = 1.6
+const SHOT_END = 2.8
 
 var shell = {}
 var armour = {"layers": []}
 var angle = 0.0
 var result = null
+# how many times slower the shot is shown
+var slow = 1
 var time = 0.0
 # pixels per mm and the height of the line of fire
 var zoom = 1.0
@@ -31,8 +34,14 @@ func show_shot(new_result):
 	time = 0.0
 	set_process(true)
 
+# change the speed, a shot that is already over is shown again
+func set_slow(times):
+	slow = times
+	if result != null and time >= SHOT_END:
+		show_shot(result)
+
 func _process(delta):
-	time += delta
+	time += delta / slow
 	if time > SHOT_END:
 		time = SHOT_END
 		set_process(false)
@@ -73,7 +82,7 @@ func draw_picture():
 		draw_hole(layers, a, half)
 	draw_shell_now(layers, front, a)
 	if result != null and result["perforated"] and time > HOLE_END:
-		draw_fragments(layers[-1]["end"])
+		draw_fragments(layers[-1]["end"], nose_now(layers))
 	# the names are drawn later, on top of the picture
 	labels = [layers, half, lean]
 
@@ -90,12 +99,44 @@ func draw_layers(front, half, lean, a):
 		var color = Look.material_color(layer["material"], Materials.materials[layer["material"]]["group"])
 		var points = PackedVector2Array([Vector2(x + lean, middle - half), Vector2(end + lean, middle - half),
 				Vector2(end - lean, middle + half), Vector2(x - lean, middle + half)])
-		pen.draw_colored_polygon(points, color)
-		pen.draw_line(points[0], points[3], color.darkened(0.4), 1.0, true)
-		pen.draw_line(points[1], points[2], color.darkened(0.4), 1.0, true)
-		layers.append({"start": x, "end": end, "color": color, "layer": layer})
+		layers.append({"start": x, "end": end, "color": color, "layer": layer, "shape": points})
 		x = end + layer["gap_mm"] / cos(a) * zoom
+	if result != null and time > FLY_END:
+		bend_layers(layers, a)
+	for layer in layers:
+		pen.draw_colored_polygon(layer["shape"], layer["color"])
+		var edge = layer["shape"].duplicate()
+		edge.append(edge[0])
+		pen.draw_polyline(edge, layer["color"].darkened(0.4), 1.0, true)
 	return layers
+
+func hole_radius():
+	var radius = shell_width() / 2.0
+	if shell["type"] == "HVAP":
+		# only the core goes in
+		radius = shell["core_diameter_mm"] / 2.0
+	if shell["type"] == "heat":
+		# the jet makes a hole about 5 times thinner than the cone
+		radius = shell["cone_mm"] / 10
+	if shell["type"] == "rod":
+		# the tip of a rod gets a bit wider while it is used up
+		radius *= 1.15
+	return max(1.5, radius * zoom)
+
+func bend_layers(layers, a):
+	var end = nose_now(layers)
+	var tip = profile()
+	var settle = smoothstep(HOLE_END, HOLE_END + 0.4, time)
+	for i in range(min(layers.size(), result["layers"].size())):
+		var layer = layers[i]
+		var reached = clamp((end - layer["start"]) / (layer["end"] - layer["start"]), 0.0, 1.0)
+		if reached == 0:
+			break
+		var size = Deform.bend_size(result["layers"][i], (layer["end"] - layer["start"]) * cos(a), hole_radius(), reached, settle)
+		Deform.hold(size, i > 0 and layer["start"] - layers[i - 1]["end"] < 1,
+				i + 1 < layers.size() and layers[i + 1]["start"] - layer["end"] < 1)
+		layer["shape"] = Deform.bend(layer["shape"], Vector2(0, middle), Vector2.RIGHT, layer["start"], layer["end"], hole_radius(), size,
+				Deform.radius_at(tip, end - layer["start"]), Deform.radius_at(tip, end - layer["end"]))
 
 # x where the hole ends at this moment
 func hole_end(layers):
@@ -110,36 +151,74 @@ func hole_end(layers):
 			share *= 0.2
 		end = lerp(layers[i]["start"], layers[i]["end"], share)
 	var part = clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0)
-	return lerp(layers[0]["start"], end, part)
+	# the part that goes in starts behind the tip of the body around it
+	return Deform.way_in(layers[0]["start"], end, gap(), part)
+
+# distance between the tip of the whole shell and the tip of the core
+func gap():
+	if shell["type"] != "HVAP":
+		return 0.0
+	return (shell_length() * zoom - core_length()) / 2
+
+func core_length():
+	return shell["core_length_calibres"] * shell["core_diameter_mm"] * zoom
+
+# where the tip is at this moment, also after it went through
+func nose_now(layers):
+	var nose = hole_end(layers)
+	if result["perforated"] and time > HOLE_END:
+		nose = lerp(nose, size.x + (0.0 if shell["type"] == "heat" else -12.0), (time - HOLE_END) / (SHOT_END - HOLE_END))
+	return nose
+
+# shape of the tip in pixels, the hole is cut with it
+func profile():
+	var radius = hole_radius()
+	if shell["type"] == "heat":
+		return Deform.round_profile(radius, 3 * radius)
+	if shell["type"] == "rod":
+		return Deform.round_profile(radius, radius)
+	if shell["type"] == "HVAP":
+		return PackedVector2Array([Vector2.ZERO, Vector2(0.35 * core_length(), radius)])
+	var points = PackedVector2Array()
+	for i in range(12, -1, -1):
+		var x = i / 12.0
+		points.append(Vector2(1.12 * 2 * radius * (1 - x), radius * (sqrt(2.25 - 1.25 * x * x) * 2 - 2)))
+	return points
 
 func draw_hole(layers, a, half):
-	var end = hole_end(layers)
-	var radius = shell_width() / 2.0
-	if shell["type"] == "HVAP":
-		# only the core goes in
-		radius = shell["core_diameter_mm"] / 2.0
-	if shell["type"] == "heat":
-		# the jet makes a hole about 5 times thinner than the cone
-		radius = shell["cone_mm"] / 10
-	radius = max(1.5, radius * zoom)
+	var end = nose_now(layers)
+	var radius = hole_radius()
+	var tip = profile()
+	var center = Vector2(0, middle)
+	# start in front of the armour, because the edge of the hole comes up
+	var back = min(layers[0]["start"], end) - 5 * radius if not layers.is_empty() else 0.0
 	for i in range(min(layers.size(), result["layers"].size())):
 		var x1 = layers[i]["start"]
 		var x2 = min(end, layers[i]["end"])
 		if x2 <= x1:
 			break
 		var info = result["layers"][i]
-		var through = end >= layers[i]["end"]
 		if info["breakage"] == "shatters":
 			# brittle materials break in a cone, but not outside of the plate
 			var wide = min(info["broken_radius_mm"] * zoom, 0.9 * half)
-			if not through:
+			if end < layers[i]["end"]:
 				wide = lerp(radius, wide, (x2 - x1) / (layers[i]["end"] - x1))
 			draw_slanted(x1, x2, radius * 1.5, wide, a, layers[i]["color"].darkened(0.35))
+		for line in Deform.cracks(layers[i]["shape"], Vector2(0, middle), Vector2.RIGHT, x1, layers[i]["end"],
+				max(radius, 4.0), (x2 - x1) / (layers[i]["end"] - x1), info):
+			pen.draw_polyline(line, layers[i]["color"].darkened(0.7), 1.5 if smooth else thin(), smooth)
 		if info["melted_percent"] > 0:
-			draw_slanted(x1, x2, radius + 2.5, radius + 2.5, a, Color("d9541e"))
-		draw_slanted(x1, x2, radius, radius, a, Look.BACKGROUND)
+			for piece in Geometry2D.intersect_polygons(layers[i]["shape"], Deform.tunnel(tip, center, Vector2.RIGHT, end, back, 2.5)):
+				fill(piece, Color("d9541e"))
+		for piece in Geometry2D.intersect_polygons(layers[i]["shape"], Deform.tunnel(tip, center, Vector2.RIGHT, end, back)):
+			fill(piece, Look.BACKGROUND)
 
-# hole from x1 to x2, both ends lean the same way as the plate
+func fill(points, color):
+	# very small shapes can't be drawn
+	if points.size() > 2 and not Geometry2D.triangulate_polygon(points).is_empty():
+		pen.draw_colored_polygon(points, color)
+
+# broken area from x1 to x2, both ends lean the same way as the plate
 func draw_slanted(x1, x2, radius1, radius2, a, color):
 	var lean = tan(a)
 	pen.draw_colored_polygon(PackedVector2Array([
@@ -159,14 +238,15 @@ func draw_shell_now(layers, front, a):
 		# the shell explodes and only the jet goes on
 		var flash = clamp(1 - (time - FLY_END) / 0.5, 0.0, 1.0)
 		pen.draw_circle(Vector2(front - 0.3 * length, middle), 0.35 * length * (1.4 - flash), Color(1, 0.75, 0.35, flash * 0.8))
+		# some of the copper stays behind in the hole
+		var radius = 0.75 * hole_radius()
+		var jet = Deform.round_profile(radius, 3 * radius)
 		if time < SHOT_END:
-			var tip = hole_end(layers)
-			if result["perforated"] and time > HOLE_END:
-				tip = lerp(tip, size.x, (time - HOLE_END) / (SHOT_END - HOLE_END))
-			pen.draw_line(Vector2(front - 0.3 * length, middle), Vector2(tip, middle), Color("ffb347"), max(2.5, 0.05 * shell["cone_mm"] * zoom))
+			fill(Deform.tunnel(jet, Vector2(0, middle), Vector2.RIGHT, nose_now(layers), front - 0.3 * length), Color("ffb347"))
+		elif not result["perforated"]:
+			fill(Deform.tunnel(jet, Vector2(0, middle), Vector2.RIGHT, hole_end(layers), front), Look.material_color("copper", "metal"))
 		return
-	var part = clamp((time - HOLE_END) / (SHOT_END - HOLE_END), 0.0, 1.0)
-	var nose = hole_end(layers)
+	var nose = nose_now(layers)
 	if result["ricochet"]:
 		# it slides up along the plate and flies away
 		var up = Vector2(sin(a), -cos(a))
@@ -176,18 +256,31 @@ func draw_shell_now(layers, front, a):
 		return
 	var left = 1.0
 	if shell["type"] == "rod":
-		# the rod is used up on the way in
-		var end = result["residual_length_mm"] / shell["rod_length_mm"] if result["perforated"] else 0.0
+		# the rod is used up on the way in, a stopped one leaves a short piece at the bottom of the hole
+		var end = result["residual_length_mm"] / shell["rod_length_mm"] if result["perforated"] else 1.5 * shell["rod_diameter_mm"] / shell["rod_length_mm"]
 		left = lerp(1.0, end, clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0))
-	if result["perforated"]:
-		nose += part * (size.x - nose - 12)
+	if shell["type"] == "HVAP":
+		draw_crushed_body(hole_end(layers), front, a)
 	if result["shattered"]:
-		draw_pieces(nose, length)
-	elif left > 0.02:
-		if shell["type"] == "HVAP":
+		draw_pieces(nose, length, layers[-1]["end"] if result["perforated"] and not layers.is_empty() else INF, front)
+	else:
+		if shell["type"] == "rod":
+			draw_used_rod(nose, length * left)
+		elif shell["type"] == "HVAP":
 			draw_core(Vector2(nose, middle))
 		else:
 			draw_shell(Vector2(nose, middle), 0.0, left)
+
+# the light body around a tungsten core can't go in, so it gets crushed on the front of the armour
+func draw_crushed_body(nose, front, a):
+	var r = shell_width() / 2.0 * zoom
+	var back = nose - (shell_length() * zoom + core_length()) / 2
+	# the front of the plate leans, so the top and the bottom are cut at different places
+	var top = min(front + r * tan(a), nose)
+	var bottom = min(front - r * tan(a), nose)
+	if back < bottom:
+		pen.draw_colored_polygon(PackedVector2Array([Vector2(back, middle - r), Vector2(top, middle - r),
+				Vector2(bottom, middle + r), Vector2(back, middle + r)]), Color("a9b4bd").darkened(0.25))
 
 # nose is the position of the tip, left is how much of the length is still there
 func draw_shell(nose, turn, left):
@@ -215,8 +308,7 @@ func draw_shell(nose, turn, left):
 	var color = {"AP": Color("c3a15c"), "APC": Color("c3a15c"), "HVAP": Color("a9b4bd"), "rod": Color("dfe4e8"), "heat": Color("8f9a5b")}[shell["type"]]
 	pen.draw_colored_polygon(points, color)
 	if shell["type"] == "HVAP":
-		var core_length = shell["core_length_calibres"] * shell["core_diameter_mm"] * zoom
-		draw_core(Vector2(-(length - core_length) / 2, 0))
+		draw_core(Vector2(-gap(), 0))
 	if shell["type"] == "heat":
 		# the cone opens towards the target
 		var cone = shell["cone_mm"] / 2.0 * zoom
@@ -231,31 +323,42 @@ func draw_shell(nose, turn, left):
 
 # tungsten core, nose is the position of the tip
 func draw_core(nose):
-	var length = shell["core_length_calibres"] * shell["core_diameter_mm"] * zoom
+	var length = core_length()
 	var r = shell["core_diameter_mm"] / 2.0 * zoom
 	var points = PackedVector2Array([Vector2(-length, -r), Vector2(-0.35 * length, -r), Vector2.ZERO,
 			Vector2(-0.35 * length, r), Vector2(-length, r)])
 	for i in range(points.size()):
 		points[i] += nose
 	pen.draw_colored_polygon(points, Color("56616c"))
+	if smooth:
+		# light edge, so it is visible in a dark hole
+		pen.draw_polyline(points, Look.TEXT, 1.0, true)
+
+# a rod after the hit, the tip is squashed so it fills the hole
+func draw_used_rod(nose, length):
+	var head = hole_radius()
+	var points = Deform.round_profile(head, head)
+	points.append(Vector2(1.5 * head, head))
+	points.append(Vector2(2.5 * head, max(1.0, shell_width() / 2.0 * zoom)))
+	fill(Deform.tunnel(points, Vector2(0, middle), Vector2.RIGHT, nose, nose - length), Color("dfe4e8"))
 
 # a shell that broke up
-func draw_pieces(nose, length):
-	var luck = RandomNumberGenerator.new()
-	# same seed every time, so the pieces don't jump around
-	luck.seed = 4
-	var r = shell_width() / 2.0 * zoom
+func draw_pieces(nose, length, free_from, front):
+	var color = Look.SHELL_STEEL
 	if shell["type"] == "HVAP":
-		r = shell["core_diameter_mm"] / 2.0 * zoom
-		length *= 0.5
-	for i in range(16):
-		var pos = Vector2(nose - luck.randf() * 0.8 * length, middle + luck.randf_range(-0.7, 0.7) * r)
-		pen.draw_set_transform(pos, luck.randf() * TAU)
-		pen.draw_colored_polygon(PackedVector2Array([Vector2(-0.3, -0.15) * r, Vector2(0.3, -0.2) * r, Vector2(0.05, 0.3) * r]), Color("c3a15c"))
-	pen.draw_set_transform(Vector2.ZERO)
+		length = core_length()
+		color = Color("56616c")
+	var shape = Deform.tunnel(profile(), Vector2(0, middle), Vector2.RIGHT, nose, nose - length)
+	for piece in Deform.break_up(shape, Vector2(0, middle), Vector2.RIGHT, nose, length, hole_radius(), free_from,
+			clamp((nose - front) / (2 * hole_radius()), 0.0, 1.0)):
+		fill(piece["points"], color.lightened(piece["bright"] * 0.35))
 
-func draw_fragments(x):
-	var part = (time - HOLE_END) / (SHOT_END - HOLE_END)
+func draw_fragments(x, nose):
+	# they start when the tip breaks through the back
+	var opened = x + hole_radius()
+	if nose < opened:
+		return
+	var part = (time - HOLE_END) / (SHOT_END - HOLE_END) * (nose - opened) / (nose - x)
 	var fastest = 1.0
 	for f in result["fragments"]:
 		fastest = max(fastest, f["velocity"])

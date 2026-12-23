@@ -23,6 +23,9 @@ const EXTRA_COLORS = {"explosive": Color("b8574a"), "empty": Color("14181d"),
 		"lead": Color("565c66"), "tungsten_alloy": Color("dde2e6"), "tungsten_carbide": Color("4b545e"),
 		"depleted_uranium": Color("a7b98a"), "armour_steel": Color("6b7a8c"), "mild_steel": Color("93a1af")}
 
+# steel shells get this colour when they are fired, or you can't see them inside of steel armour
+const SHELL_STEEL = Color("c3a15c")
+
 # "aluminium_5083" -> "Aluminium 5083"
 static func nice_name(material):
 	if material == "empty":

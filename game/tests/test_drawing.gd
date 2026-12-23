@@ -2,6 +2,9 @@
 # run from the repo root with: godot --headless --path game --script res://tests/test_drawing.gd
 extends SceneTree
 
+const Deform = preload("res://ui/deform.gd")
+const Simulator = preload("res://solver/simulator.gd")
+
 const FILES = ["user://test_settings.cfg", "user://test_drawings.json", "user://test_designs.json"]
 
 var checks = 0
@@ -59,6 +62,52 @@ func drag(canvas, points):
 		move(canvas, p)
 	mouse_button(canvas, points[-1], false)
 
+# how far the back of a plate moves when it is hit, right after the hit or when it is over
+func bulge(material, settle):
+	var ammo = Simulator.make_ammo(792, 76.2, 7.0, Simulator.ApLimit.get_shell("M62"))
+	var details = Simulator.simulate(ammo, [Simulator.make_layer(material, 60)])["layers"][0]
+	var plate = PackedVector2Array([Vector2(0, -400), Vector2(60, -400), Vector2(60, 400), Vector2(0, 400)])
+	var size = Deform.bend_size(details, 60.0, 38.0, 1.0, settle)
+	var furthest = 0.0
+	for p in Deform.bend(plate, Vector2.ZERO, Vector2.RIGHT, 0.0, 60.0, 38.0, size, 38.0, 38.0):
+		furthest = max(furthest, p.x - 60)
+		# far away from the hit nothing should move
+		if abs(p.y) == 400:
+			check(material + " stays at the ends", near(p.x, 0, 0.1) or near(p.x, 60, 0.1))
+	return furthest
+
+# the hole has to be exactly as big as the shell, not bigger
+func check_hole():
+	var tip = Deform.make_profile([Vector2(0, 0), Vector2(40, 20), Vector2(100, 20), Vector2(100, 0)], 100.0)
+	check("no hole in front of the tip", Deform.radius_at(tip, -1) == 0)
+	check("pointed hole", near(Deform.radius_at(tip, 20), 10, 0.5))
+	check("full width behind the tip", near(Deform.radius_at(tip, 60), 20, 0.1))
+	var furthest = 0.0
+	for p in Deform.tunnel(tip, Vector2.ZERO, Vector2.RIGHT, 70.0, -50.0):
+		furthest = max(furthest, p.x)
+		check("hole is not wider than the shell", abs(p.y) <= Deform.radius_at(tip, 70 - p.x) + 0.01)
+	check("hole ends at the tip", near(furthest, 70, 0.01))
+	# broken shells keep their size while they are inside of the armour
+	var shape = Deform.tunnel(tip, Vector2.ZERO, Vector2.RIGHT, 100.0, 0.0)
+	var area = 0.0
+	for piece in Deform.break_up(shape, Vector2.ZERO, Vector2.RIGHT, 100.0, 100.0, 20.0, INF, 1.0):
+		for p in piece["points"]:
+			check("piece is inside of the hole", abs(p.y) <= 20.01 and p.x <= 100)
+		area += shape_area(piece["points"])
+	check("pieces fill the hole", area > 0.8 * shape_area(shape) and area < shape_area(shape))
+
+func shape_area(points):
+	var area = 0.0
+	for i in range(points.size()):
+		area += points[i - 1].cross(points[i])
+	return abs(area) / 2
+
+func check_bending():
+	check("steel bulges", bulge("armour_steel", 1.0) > 20)
+	check("lead bulges more than steel", bulge("lead", 1.0) > bulge("armour_steel", 1.0) * 1.2)
+	check("ceramic does not bend", bulge("alumina", 1.0) == 0)
+	check("rubber goes back", bulge("rubber", 1.0) < bulge("rubber", 0.0) * 0.3)
+
 func near(a, b, allowed = 1.5):
 	return abs(a - b) <= allowed
 
@@ -67,6 +116,8 @@ func _init():
 
 func run():
 	remove_test_files()
+	check_bending()
+	check_hole()
 	var game = await open_game()
 	var screen = game.shell_screen
 	var canvas = screen.canvas
@@ -171,6 +222,22 @@ func run():
 	fire.fire()
 	await create_timer(2.5).timeout
 	check("chance is shown", "Chance to get through" in fire.results.chance_label.text)
+	# --- slow motion, on both screens ---
+	game.number_screen.fire()
+	for view in [fire.view, game.number_screen.drawing]:
+		for times in [1, 5, 10, 20, 30]:
+			view.slow = times
+			view.show_shot(view.result)
+			view._process(0.3)
+			check("%dx slower" % times, near(view.time, 0.3 / times, 0.0001))
+		var old = view.result
+		view.set_slow(5)
+		check("a shot that is not over goes on", view.time > 0)
+		view._process(100)
+		check("shot is over", view.time == view.SHOT_END and not view.is_processing())
+		view.set_slow(10)
+		check("same shot again", view.time == 0 and view.is_processing() and view.result == old)
+		view.set_slow(1)
 	fire.shot["aim_y"] = 900.0
 	fire.design_changed()
 	check("miss can't be fired", fire.fire_button.disabled)
@@ -193,12 +260,15 @@ func run():
 				if not ok:
 					continue
 				fire.fire()
+				if fire.view.info["kind"] in ["AP", "APC"]:
+					# or the shell disappears when it goes in
+					check("shell has another colour than the armour", fire.view.shell_color("armour_steel") != fire.view.part_color(fire.layers[0]["material"]))
 				# fast mode only changes the graphics
 				var key = shell_name + armour_name
 				if fast:
 					check("same result in fast mode", answers[key] == fire.view.result)
 				answers[key] = fire.view.result
-				for time in [0.2, 0.6, 1.2]:
+				for time in [0.3, 1.1, 2.2, 2.8]:
 					fire.view.time = time
 					fire.view.redraw()
 					await process_frame

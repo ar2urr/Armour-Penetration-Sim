@@ -86,6 +86,7 @@ func make_middle(parent):
 	row.add_child(numbers)
 	add_number(numbers, "Distance", shot, "range_m", 0, 4000, 50, "m")
 	add_number(numbers, "Turned by", shot, "side_deg", 0, 85, 1, "°", "How far the target is turned sideways")
+	add_slow_buttons(numbers, drawing)
 	fire_button = add_button(row, "Fire", fire)
 	fire_button.custom_minimum_size = Vector2(120, 0)
 	fire_button.add_theme_font_size_override("font_size", 20)
