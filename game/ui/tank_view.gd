@@ -1,5 +1,5 @@
 # 3D picture of a whole tank with everything inside
-# drag to turn it, scroll to zoom, click to aim
+# drag to turn it, scroll to zoom, click to aim. Fast mode uses tank_flat_view.gd instead
 extends SubViewportContainer
 
 const Look = preload("res://ui/look.gd")
@@ -40,7 +40,6 @@ var shown = {}
 var tank = null
 var result = null
 var opacity = 0.25
-var fast = false
 var slow = 1.0
 var time = 0.0
 var playing = false
@@ -81,6 +80,7 @@ func _init():
 		light.shadow_enabled = angles.y > 0
 		light.directional_shadow_max_distance = 40
 		viewport.add_child(light)
+	camera.fov = 35
 	camera.near = 0.02
 	camera.far = 200.0
 	viewport.add_child(camera)
@@ -103,13 +103,7 @@ func redraw():
 
 func place_camera():
 	var spin = Basis.from_euler(Vector3(turn.x, turn.y, 0))
-	camera.transform = Transform3D(spin, focus + spin * Vector3(0, 0, 40.0 if fast else distance))
-	if fast:
-		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		camera.size = distance * 0.6
-	else:
-		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		camera.fov = 35
+	camera.transform = Transform3D(spin, focus + spin * Vector3(0, 0, distance))
 	draw_lines()
 	redraw()
 
@@ -154,8 +148,7 @@ func _gui_input(event):
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		if pressed_at != null and event.position.distance_to(pressed_at) > 5:
 			pressed_at = null
-		# fast mode is flat, so there it can't be turned
-		if pressed_at == null and not fast:
+		if pressed_at == null:
 			turn -= Vector2(event.relative.y, event.relative.x) * 0.008
 			turn.x = clamp(turn.x, -1.55, 1.2)
 			place_camera()
@@ -180,9 +173,8 @@ func zoom(factor):
 
 # the shot comes from where you look
 func aim_at(place):
-	var pixel = place / stretch_shrink
-	var direction = camera.project_ray_normal(pixel)
-	var start = camera.project_ray_origin(pixel) * 1000 - direction * 12000
+	var direction = camera.project_ray_normal(place)
+	var start = camera.project_ray_origin(place) * 1000 - direction * 12000
 	aimed.emit(start, direction)
 
 func show_aim(start, direction):
@@ -205,11 +197,10 @@ func plain_material(color):
 
 func make_material(color, alpha = 1.0, metallic = 0.0):
 	var look = plain_material(color)
-	if not fast:
-		look.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		look.metallic = metallic
-		look.metallic_specular = 0.2
-		look.roughness = 0.55 if metallic > 0 else 0.85
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	look.metallic = metallic
+	look.metallic_specular = 0.2
+	look.roughness = 0.55 if metallic > 0 else 0.85
 	set_alpha(look, alpha)
 	return look
 
@@ -279,7 +270,7 @@ func build():
 	set_close_up(close_up)
 	color_everything()
 
-func get_paint():
+static func get_paint(tank):
 	return PAINT.get(tank.get("nation", ""), Color("6d7480"))
 
 func add_armour():
@@ -308,7 +299,7 @@ func add_armour():
 			var side = (b - a).cross(inward).normalized()
 			add_triangle(tool, [a, b, b + inward], side)
 			add_triangle(tool, [a, b + inward, a + inward], side)
-	armour_material = make_material(get_paint())
+	armour_material = make_material(get_paint(tank))
 	armour_material.vertex_color_use_as_albedo = true
 	add_mesh(groups["armour"], tool.commit(), Transform3D.IDENTITY, armour_material)
 	for plate in tank["plates"]:
@@ -327,15 +318,23 @@ func add_triangle(tool, points, normal):
 		tool.set_normal(normal)
 		tool.add_vertex(points[i] / 1000)
 
+static func part_group(part):
+	return "outside" if part["outside"] and part["kind"] != "gun" else KIND_GROUPS[part["kind"]]
+
+static func part_color(tank, part):
+	var color = KIND_COLORS[part["kind"]]
+	if part["outside"] and part["kind"] in ["gun", "fuel"]:
+		return get_paint(tank).darkened(0.12)
+	return color.darkened(0.5) if part["outside"] and part["kind"] == "electronics" else color
+
+# broken is from 0 to 1
+static func hit_color(color, broken):
+	return color.lerp(HIT_COLOR, 0.0 if broken <= 0 else 0.35 + 0.55 * broken)
+
 func add_part(part):
 	var kind = part["kind"]
-	var group = groups["outside" if part["outside"] and kind != "gun" else KIND_GROUPS[kind]]
-	var color = KIND_COLORS[kind]
-	if part["outside"] and kind in ["gun", "fuel"]:
-		color = get_paint().darkened(0.12)
-	elif part["outside"] and kind == "electronics":
-		color = color.darkened(0.5)
-	var material = make_material(color, 0.55 if kind == "fuel" and not part["outside"] else 1.0, 0.3 if kind in ["engine", "gears", "gun", "wheel"] else 0.0)
+	var group = groups[part_group(part)]
+	var material = make_material(part_color(tank, part), 0.55 if kind == "fuel" and not part["outside"] else 1.0, 0.3 if kind in ["engine", "gears", "gun", "wheel"] else 0.0)
 	part_materials.append(material)
 	part_colors.append(material.albedo_color)
 	var size = part["size"] / 1000
@@ -352,15 +351,15 @@ func add_part(part):
 		add_mesh(group, tube_mesh(length, part["radius"] / 1000), along(way, center), material)
 		if kind == "wheel":
 			# a hub, so it looks more like a wheel
-			add_mesh(group, tube_mesh(length * 1.15, part["radius"] / 2800), along(way, center), make_material(get_paint().darkened(0.1)))
+			add_mesh(group, tube_mesh(length * 1.15, part["radius"] / 2800), along(way, center), make_material(get_paint(tank).darkened(0.1)))
 		return
-	if kind == "ammo" and not fast:
+	if kind == "ammo":
 		add_rounds(group, center, size, material)
-	elif kind == "engine" and part["name"] == "Engine" and not fast:
+	elif kind == "engine" and part["name"] == "Engine":
 		add_engine(group, center, size, material)
 	else:
 		add_mesh(group, box_mesh(size), Transform3D(Basis.IDENTITY, center), material)
-		if kind == "electronics" and not fast:
+		if kind == "electronics":
 			# a small light so it looks like a device
 			var light = make_material(Color("b8ffe6"))
 			light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -378,7 +377,7 @@ func add_many(group, mesh, places, material):
 	node.material_override = material
 	group.add_child(node)
 
-func main_calibre():
+static func main_calibre(tank):
 	var biggest = 20.0
 	for gun in tank["guns"]:
 		biggest = max(biggest, gun["calibre"])
@@ -388,7 +387,7 @@ func main_calibre():
 func add_rounds(group, center, size, material):
 	var longest = size.max_axis_index()
 	var others = [0, 1, 2].filter(func(axis): return axis != longest)
-	var thick = clamp(main_calibre() * 1.25, 0.05, min(size[others[0]], size[others[1]]))
+	var thick = clamp(main_calibre(tank) * 1.25, 0.05, min(size[others[0]], size[others[1]]))
 	var length = min(size[longest], thick * 6)
 	var rows = max(1, int(size[longest] / length))
 	var direction = Vector3.ZERO
@@ -411,7 +410,7 @@ func add_rounds(group, center, size, material):
 func add_carousel(group, center, radius, height, material):
 	var places = []
 	var tips = []
-	var thick = main_calibre()
+	var thick = main_calibre(tank)
 	for level in [-0.25, 0.25]:
 		for i in range(22):
 			var out = Vector3(cos(TAU * i / 22), 0, sin(TAU * i / 22))
@@ -463,7 +462,7 @@ func add_track(belt):
 			part_materials[i] = material
 
 func add_gun_extras(gun):
-	var material = make_material(get_paint().darkened(0.2))
+	var material = make_material(get_paint(tank).darkened(0.2))
 	var d = gun["calibre"] / 1000
 	var start = Vector3(gun["x"], gun["y"], gun["z"]) / 1000
 	var length = gun["length"] / 1000
@@ -473,7 +472,7 @@ func add_gun_extras(gun):
 	if gun["evacuator"]:
 		add_mesh(groups["gun"], tube_mesh(d * 5, d * 1.3), place.call(gun["evacuator"]), material)
 
-func organ_color(shape):
+static func organ_color(shape):
 	if shape["bone"]:
 		return Color("ebe4cf")
 	for key in ORGAN_COLORS:
@@ -527,17 +526,6 @@ func set_opacity(value):
 			# or they hide what is behind them
 			set_alpha(part_materials[i], clamp(value * 1.6, 0.12, 1.0))
 	redraw()
-
-func set_fast(on):
-	fast = on
-	stretch_shrink = 4 if on else 1
-	texture_filter = TEXTURE_FILTER_NEAREST if on else TEXTURE_FILTER_LINEAR
-	viewport.msaa_3d = Viewport.MSAA_DISABLED if on else Viewport.MSAA_4X
-	if on:
-		# straight from the side
-		turn = Vector2.ZERO
-	build()
-	place_camera()
 
 # --- the shot ---
 
@@ -599,7 +587,7 @@ func color_everything():
 			for j in range(part_materials.size()):
 				if part_materials[j] == material:
 					broken = max(broken, result["parts"][j])
-		material.albedo_color = part_colors[i].lerp(HIT_COLOR, 0.0 if broken <= 0 else 0.35 + 0.55 * broken)
+		material.albedo_color = hit_color(part_colors[i], broken)
 		material.albedo_color.a = alpha
 	for i in range(body_materials.size()):
 		body_materials[i].albedo_color = Color(STATE_COLORS[result["crew"][i] if done else 0], 0.3)
@@ -612,7 +600,7 @@ func color_everything():
 func add_strip(tool, a, b, width, color):
 	if a.distance_to(b) < 0.001:
 		return
-	var look = camera.transform.basis.z if fast else (camera.position - (a + b) / 2)
+	var look = camera.position - (a + b) / 2
 	var side = (b - a).cross(look).normalized() * width / 2
 	tool.set_color(color)
 	for p in [a - side, a + side, b + side, a - side, b + side, b - side]:
@@ -621,7 +609,7 @@ func add_strip(tool, a, b, width, color):
 func draw_lines():
 	var tool = SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var thin = distance * (0.004 if fast else 0.0018)
+	var thin = distance * 0.0018
 	if result != null and not result["path"].is_empty():
 		var path = result["path"]
 		var a = path[0][0] / 1000
@@ -631,46 +619,48 @@ func draw_lines():
 		if time > FLY_END:
 			var inside = clamp((time - FLY_END) / (INSIDE_END - FLY_END), 0.0, 1.0)
 			var fragments = result["fragments"]
-			# with big pixels they would cover everything, so show fewer
-			for i in range(0, fragments.size(), 3 if fast else 1):
-				var f = fragments[i]
+			for f in fragments:
 				add_strip(tool, f[0] / 1000, (f[0] / 1000).lerp(f[1] / 1000, inside), thin, Color("ff9b4a"))
 			if path.size() > 1:
 				add_strip(tool, path[1][0] / 1000, (path[1][0] / 1000).lerp(path[1][1] / 1000, inside), thin * 3, Color("fff0c0"))
 	elif aim_start != null:
-		var place = aim_point() / 1000
+		var place = aim_point(tank, aim_start, aim_direction) / 1000
 		add_strip(tool, place - aim_direction * 1.6, place, thin * 2, Look.ACCENT)
 		for turned in [camera.transform.basis.x, camera.transform.basis.y]:
-			var arm = thin * (4 if fast else 9)
-			add_strip(tool, place - turned * arm, place + turned * arm, thin * (1.0 if fast else 1.5), Color.WHITE)
+			var arm = thin * 9
+			add_strip(tool, place - turned * arm, place + turned * arm, thin * 1.5, Color.WHITE)
 	lines.mesh = tool.commit()
 	# in front of everything, or you can't see it through the armour
 	lines.material_override.no_depth_test = true
 	lines.material_override.render_priority = 10
 
 # the first thing on the way
-func aim_point():
-	for f in Rays.trace(tank, aim_start, aim_direction):
+static func aim_point(tank, start, direction):
+	for f in Rays.trace(tank, start, direction):
 		if f[2] == "plate" or (f[2] == "part" and tank["parts"][f[3]]["outside"]):
-			return aim_start + aim_direction * f[0]
-	return aim_start + aim_direction * 12000
+			return start + direction * f[0]
+	return start + direction * 12000
 
-func start_effects():
+# where the ammo or fuel burns, or null
+static func fire_place(tank, result):
 	var place = null
 	for i in range(tank["parts"].size()):
 		if result["parts"][i] > 0:
 			var kind = tank["parts"][i]["kind"]
 			if (kind == "ammo" and (result["exploded"] or result["ammo_burned"])) or (kind == "fuel" and result["fire"]):
-				place = tank["parts"][i]["center"] / 1000
+				place = tank["parts"][i]["center"]
+	return place
+
+func start_effects():
+	var place = fire_place(tank, result)
 	if place == null:
 		return
+	place /= 1000
 	if result["exploded"]:
 		var ball = SphereMesh.new()
 		var material = plain_material(Color("ffb347"))
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		add_mesh(effects, ball, Transform3D(Basis.IDENTITY, place), material).set_meta("flash", true)
-	if fast:
-		return
 	for look in [[Color("ff8a2b"), 0.9, 0.22, 60], [Color(0.16, 0.16, 0.17, 0.55), 2.6, 0.5, 50]]:
 		var smoke = CPUParticles3D.new()
 		var mesh = SphereMesh.new()

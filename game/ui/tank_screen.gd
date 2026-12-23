@@ -6,6 +6,7 @@ const Designer = preload("res://solver/designer.gd")
 const Flight = preload("res://solver/flight.gd")
 const Rays = preload("res://solver/rays.gd")
 const Shapes = preload("res://solver/shapes.gd")
+const TankFlatView = preload("res://ui/tank_flat_view.gd")
 const TankView = preload("res://ui/tank_view.gd")
 
 const STATE_NAMES = ["fine", "wounded", "badly wounded", "out of action"]
@@ -31,7 +32,11 @@ var run_number = 0
 var own_choice = false
 var rng = RandomNumberGenerator.new()
 
+# the one that is shown now, 3D or flat
 var view
+var solid_view
+var flat_view
+var corner_button
 var tank_menu
 var shell_menu
 var facts_label
@@ -50,14 +55,18 @@ func _ready():
 	var columns = HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 12)
 	add_child(columns)
-	view = TankView.new()
+	solid_view = TankView.new()
+	flat_view = TankFlatView.new()
+	view = solid_view
 	make_controls(columns)
 	var middle = VBoxContainer.new()
 	middle.size_flags_horizontal = SIZE_EXPAND_FILL
 	columns.add_child(middle)
-	view.size_flags_vertical = SIZE_EXPAND_FILL
-	view.aimed.connect(aim)
-	middle.add_child(view)
+	for one in [solid_view, flat_view]:
+		one.size_flags_vertical = SIZE_EXPAND_FILL
+		one.aimed.connect(aim)
+		one.visible = one == view
+		middle.add_child(one)
 	make_view_buttons(middle)
 	make_results(columns)
 	fill_tanks()
@@ -85,7 +94,7 @@ func make_controls(columns):
 		fire_button.add_theme_stylebox_override(state, Look.box(Look.ACCENT if state == "normal" else Look.ACCENT.lightened(0.2), 8))
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		fire_button.add_theme_color_override(state, Look.BACKGROUND)
-	add_slow_buttons(list, view)
+	add_slow_buttons(list, self)
 
 func add_menu(parent, action):
 	var menu = OptionButton.new()
@@ -99,14 +108,15 @@ func make_view_buttons(parent):
 	var row = HFlowContainer.new()
 	parent.add_child(row)
 	for place in [["Front", 0.0, PI / 2], ["Side", 0.0, 0.0], ["Rear", 0.0, -PI / 2], ["Above", -PI / 2, 0.0], ["Corner", -0.25, 0.9]]:
-		add_button(row, place[0], func():
+		# the last one is the corner
+		corner_button = add_button(row, place[0], func():
 			view.look_from(place[1], place[2])
 			view.look_at_all(), "Look from here. The shot always comes from where you look")
 	for group in GROUP_TEXTS:
 		var check = CheckBox.new()
 		check.text = GROUP_TEXTS[group]
 		check.button_pressed = true
-		var color = {"crew": view.STATE_COLORS[0], "outside": Look.TEXT}.get(group, view.KIND_COLORS.get(group, Look.TEXT))
+		var color = {"crew": TankView.STATE_COLORS[0], "outside": Look.TEXT}.get(group, TankView.KIND_COLORS.get(group, Look.TEXT))
 		for state in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 			check.add_theme_color_override(state, color.lightened(0.15))
 		check.toggled.connect(func(on): view.set_shown(group, on))
@@ -255,7 +265,7 @@ func show_aim():
 	headline.text = "Click on the tank to aim, then press Fire" if ammo != null else "Fix the shell first"
 	headline.add_theme_color_override("font_color", Look.MUTED)
 	chance_label.text = ""
-	notes_label.text = "The shot comes from where you look. Drag to turn, scroll to zoom."
+	notes_label.text = "The shot comes from where you look. Drag to %s, scroll to zoom." % ("move" if fast else "turn")
 	show_crew(null)
 
 # shows everyone in the tank, and after a shot what happened to them
@@ -272,7 +282,7 @@ func show_crew(result):
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
 		if state > 0:
-			button.add_theme_color_override("font_color", view.STATE_COLORS[state].lightened(0.35 if state == 3 else 0.1))
+			button.add_theme_color_override("font_color", TankView.STATE_COLORS[state].lightened(0.35 if state == 3 else 0.1))
 		if result != null and not result["hurt"][i].is_empty():
 			var organs = []
 			var outside = []
@@ -295,7 +305,7 @@ func show_crew(result):
 	add_label(damage_list, "Parts", Look.MUTED, 13)
 	for part_name in worst:
 		var broken = worst[part_name] >= 1
-		add_label(damage_list, "%s: %s" % [part_name, "broken" if broken else "damaged"], view.HIT_COLOR.lightened(0.2) if broken else Look.ACCENT, 14)
+		add_label(damage_list, "%s: %s" % [part_name, "broken" if broken else "damaged"], TankView.HIT_COLOR.lightened(0.2) if broken else Look.ACCENT, 14)
 
 func fire():
 	var this_ammo = ammo
@@ -355,6 +365,31 @@ func count_chance(shoot):
 	if tank["parts"].is_empty():
 		chance_label.text = "Gets through: %d%% (from %d shots)" % [round(100.0 * through / shots), shots]
 
+func set_slow(times):
+	solid_view.slow = float(times)
+	flat_view.slow = float(times)
+	view.set_slow(times)
+
+# fast mode has a 2D picture instead of the 3D model
 func set_fast(on):
 	fast = on
-	view.set_fast(on)
+	var old = view
+	view = flat_view if on else solid_view
+	corner_button.visible = not on
+	if view == old:
+		return
+	var result = old.result
+	view.shown = old.shown.duplicate()
+	view.opacity = old.opacity
+	view.show_tank(tank)
+	if result == null:
+		# also changes the text about the mouse
+		show_aim()
+	else:
+		view.show_aim(start, direction)
+		view.show_shot(result)
+		view.finish_shot()
+	# don't keep both of them in memory
+	old.show_tank(null)
+	old.visible = false
+	view.visible = true

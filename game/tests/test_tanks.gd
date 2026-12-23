@@ -97,14 +97,63 @@ func run():
 	screen.view.set_shown("fuel", false)
 	check("fuel is hidden", not screen.view.groups["fuel"].visible)
 	screen.view.set_shown("fuel", true)
+	# fast mode draws every tank in 2D, and nothing in 3D
+	screen.view.set_shown("ammo", false)
 	main.set_fast(true)
-	for id in ["mark_iv", "t34", "strv103", "m1a2", "stand_sitting"]:
-		screen.open_tank(id)
+	var flat = screen.flat_view
+	check("fast mode is flat", screen.view == flat and flat.visible and not screen.solid_view.visible and flat.container.stretch_shrink == 4)
+	check("no 3D model in fast mode", screen.solid_view.model.get_child_count() == 0)
+	check("no corner view in 2D", not screen.corner_button.visible)
+	check("hidden things stay hidden", not flat.is_shown("ammo") and flat.is_shown("fuel"))
+	flat.set_shown("ammo", true)
+	for row in screen.data["tanks"]:
+		screen.open_tank(row["id"])
+		var tank = screen.tank
+		for place in [[0.0, 0.0], [0.0, PI / 2], [0.0, -PI / 2], [-PI / 2, 0.0]]:
+			flat.look_from(place[0], place[1])
+			flat.look_at_all()
+			var parts = {}
+			var people = {}
+			var plates = 0
+			for shape in flat.shapes:
+				if shape.has("person"):
+					people[shape["person"]] = true
+				plates += 1 if shape.has("plate") else 0
+				for number in shape.get("parts", [shape["part"]] if shape.has("part") else []):
+					parts[number] = true
+			check(row["id"] + " has everything in 2D", parts.size() == tank["parts"].size() and people.size() == tank["crew"].size() and plates >= tank["plates"].size())
+			await process_frame
+			var window = Rect2(Vector2.ZERO, flat.size)
+			check(row["id"] + " fits in the picture", tank["crew"].all(func(person): return window.has_point(flat.to_screen(person["center"]))))
 		screen.fire()
-		screen.view.finish_shot()
+		flat._process(1.0)
+		flat._process(1.0)
 		await process_frame
-	check("fast mode is flat", screen.view.camera.projection == Camera3D.PROJECTION_ORTHOGONAL and screen.view.stretch_shrink == 4)
+		flat.finish_shot()
+		await process_frame
+
+	# clicking in 2D goes straight into the picture
+	screen.open_tank("tiger1")
+	for place in [[0.0, PI / 2, Vector3(-1, 0, 0), "front"], [0.0, -PI / 2, Vector3(1, 0, 0), "rear"], [0.0, 0.0, Vector3(0, 0, -1), "side"], [-PI / 2, 0.0, Vector3(0, -1, 0), "roof"]]:
+		flat.look_from(place[0], place[1])
+		flat.look_at_all()
+		await process_frame
+		var target = Vector3(-600, 1300, 300)
+		flat.aim_at(flat.to_screen(target))
+		check("2D shot from the " + place[3], screen.direction == place[2] and (target - screen.start).cross(place[2]).length() < 1)
+		check("2D click hits the " + place[3], place[3] in screen.aim_label.text.to_lower())
+	flat.aim_at(Vector2(2, 2))
+	check("2D click next to the tank", screen.fire_button.disabled)
+	flat.look_at_person(1)
+	check("only people in the 2D close up", flat.is_shown("crew") and not flat.is_shown("armour"))
+
+	# the shot is still there after switching
+	screen.open_tank("sherman")
+	screen.fire()
+	var result = flat.result
 	main.set_fast(false)
+	check("3D is back with the same shot", screen.view == screen.solid_view and screen.view.result == result and screen.view.part_materials.size() == screen.tank["parts"].size())
+	check("2D is empty", flat.shapes.is_empty() and not flat.visible)
 	screen.run_number += 1
 	await process_frame
 
