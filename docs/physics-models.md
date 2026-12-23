@@ -19,9 +19,10 @@ godot --path game
 
 - **Draw shell:** draw one half of the outline, it is mirrored and spun into a 3D model.
 - **Draw armour:** draw plates from the side. The shot comes from the left.
-- **Fire:** choose where and from what angle to hit.
+- **Fire:** choose where and from what angle to hit. **Slow motion** shows the shot 5, 10, 20 or 30 times slower. Pressing it after a shot shows the same shot again.
 - **Design with numbers:** the same thing with sliders instead of drawing.
-- **Fast mode:** no 3D, pixel pictures, 30 frames per second, and at most 100 shots for the chance instead of 300. The physics is the same.
+- **Tanks:** 72 tanks from 1917 to today with crew, ammo, fuel, engine and electronics inside. Click on the tank to aim; the shot comes from where you look. The **Armour** slider makes the armour see-through. Click on a crew member's name to see them up close with their organs. The last two entries in the tank menu are a dummy behind a steel plate. See [Tanks](#tanks).
+- **Fast mode:** no 3D, pixel pictures, 30 frames per second, and fewer shots for the chances (at most 100 instead of 300, for tanks 60 instead of 150). Every tank has a 2D picture instead of the 3D model, from the front, side, rear or above. From the side it is cut open in the middle, so you can see how thick the armour is. Drag to move it. The physics is the same.
 
 Drawings, designs and settings are saved in Godot's user folder. The ready-made ones are in `shared/drawings.json` and `shared/designs.json`, with copies in `game/data`.
 
@@ -33,6 +34,10 @@ godot --headless --path game --script res://tests/test_drawing.gd
 
 ```bash
 godot --headless --path game --script res://tests/test_screen.gd
+```
+
+```bash
+godot --headless --path game --script res://tests/test_tanks.gd
 ```
 
 ### From a drawing to a shot
@@ -58,7 +63,9 @@ Not included: plate edges and holes smaller than the shell, thickness that chang
 | Rod drag and sabot weight | Typical values |
 | "Faster than any real tank gun" | Rule of thumb from the energy of real guns compared to their calibre |
 
-On the number screen the nose shape can't be changed. In the pictures, sizes and hole depth come from the simulator, but how deep a stopped shell sits is approximate and the bounce is only for looks.
+On the number screen the nose shape can't be changed. In the pictures, sizes and hole depth come from the simulator, but how deep a stopped shell sits is approximate and the bounce is only for looks. So is the bending of the armour (`game/ui/deform.gd`): the way it breaks, how much it was squeezed and how springy it is come from the simulator, but the size of the bulge is my choice. It doesn't change the results. The hole is cut with the shape of the shell, so real holes that are wider than the shell are not shown.
+
+Steel shells are drawn in a brass colour when fired, because they would be invisible inside steel armour.
 
 ## Godot version
 
@@ -88,6 +95,9 @@ Differences from Python:
 
 - Bad inputs print an error and return a safe value, because GDScript has no exceptions.
 - The older checks (`drag.py` and the DeMarre formula) are not ported, as the game doesn't use them.
+- `rays.gd` uses Godot's `Vector3`, which has fewer digits, so shots that only just touch something can end differently. Those are left out of the comparison.
+- Tanks are built by Python only. Godot reads the finished ones from `game/data/tanks`.
+- One shot at a tank takes about 1-30 ms, because up to 120 fragments are followed.
 - One shot takes about 1-5 ms for shells and HEAT and about 10 ms per layer for long rods, so don't run `estimate` for rods during play.
 
 ## How far to trust each part
@@ -110,6 +120,12 @@ Differences from Python:
 | Flawed or face-hardened plate | **Plausible** | Only a `quality` multiplier |
 | Ricochet angles | **Game data** | War Thunder values. They only label shots that have already failed |
 | HEAT scatter | **Assumed** | 10 % |
+| Tank sizes and weights | Literature | Compared with published figures, see [Tanks](#tanks) |
+| Tank armour until about 1965 | Approximate | Usual published thicknesses and angles, simplified to flat plates |
+| Composite armour of newer tanks | **Estimates** | The real values are secret |
+| Places of crew, ammo, fuel and electronics | **Plausible** | Typical places for each kind of tank, not measured from drawings |
+| How far fragments go through steel and people | Rough | Fits two usual test fragments within 15 %; drag of a steel ball in gelatin |
+| Fire, explosions, broken parts, who can still fight | **Assumed** | Guesses, chosen to be believable |
 
 ## Shell model
 
@@ -185,9 +201,36 @@ Strength, toughness, heat and stiffness values are typical handbook figures ente
 
 Not included: burning after the hit, vaporised material, ceramic tile size and backing, fibre direction, and shells or rods tumbling. Because of the last one, depths in soil and very soft materials are upper limits.
 
+## Tanks
+
+`shared/tanks.json` has a short description of every tank: hull, turret, gun, crew, and where the fuel and ammo are. `tanks.py` turns it into plates, parts and people and makes sure everything fits inside. `shared/human.json` is the person: body, 19 organs and bones, and the legs for sitting and standing.
+
+After changing one of these files, build the tanks for the game again (from `ml/`), and also run `tests.make_godot_answers`:
+
+```bash
+.venv/bin/python -m armoursim.make_game_tanks
+```
+
+What happens in a shot (`damage.py`):
+
+1. A straight line finds the plates, tracks and other things outside, in order. They go to `simulate()` as layers.
+2. If the shell gets through, what is left of it flies on inside. Everything in its way slows it down.
+3. Up to 120 of the biggest fragments fly their own way until armour or something heavy stops them.
+4. In a person, a fragment slows down like in ballistic gelatin and hurts every organ it still reaches. Below 65 m/s it doesn't get through skin.
+5. Ammo can explode and fuel can burn. Ammo behind blow-out doors burns without hurting the crew. Fire extinguishers can stop a fire.
+6. The tank can move if a driver, the engine, the gears and the tracks still work. It can fire if the gun and someone who can aim are fine.
+
+How good the numbers are:
+
+- Length and width are within 3.5 % of the published figures for 67 of the 71 tanks that were compared. The others are mostly other versions of the same tank. Heights are to the turret roof, so tanks with a high cupola look lower than in most tables.
+- As a check on the armour, all of it together should weigh a believable share of the tank. It is between about 20 % and 70 % for all of them, and about half for most medium and heavy tanks.
+- Plate thicknesses were compared with the [War Thunder wiki](https://wiki.warthunder.com/ground) for the tanks with plain steel armour: 200 of 249 were within 15 % (or 3 mm). After that the S35, IS-3, T-55, M48 and Chieftain were changed, but only where another source or the way the plate was measured agreed. The rest are often other versions of the same tank, or curved armour that has no single thickness. Angles and turret shapes are simplified and were not checked. Curved armour is made of flat plates.
+- The upper front of the T-64A (80 mm steel, 105 mm glass fibre, 20 mm steel), T-72A (60, 105, 50) and T-80B (60, 105, 45) is shot through layer by layer. This gives 11-14 % less protection than published: T-64A 295 mm against rods and 395 mm against HEAT (published 330 and 450), T-72A 320 and 420 mm (published 360-400 and 490). The T-80B layers come from a forum post and have nothing to compare with.
+- Other composite armour is given as the steel it is worth, from the front or the side. For tanks that normally have reactive armour it is counted in, but it never gets used up.
+
 ## Not modelled
 
-Yaw, plate edges and weld seams, repeated hits, long rods against moving or reactive plates, explosive filler, crew and module damage, HEAT fuze failure at steep angles, and wind.
+Yaw, plate edges and weld seams, repeated hits, long rods against moving or reactive plates, explosive filler, HEAT fuze failure at steep angles, and wind. For tanks: turrets that turn, fragments when the shell doesn't get through, second fragments from things inside, pressure and burns, and active protection systems (they are shown, but don't stop anything).
 
 ## Sources
 
@@ -202,6 +245,9 @@ Yaw, plate edges and weld seams, repeated hits, long rods against moving or reac
 - Concrete: [Forrestal et al. (1993)](https://www.osti.gov/biblio/6721599). Soil, rock and ice: [Young, SAND97-2426](https://www.osti.gov/biblio/562498). HEAT through soil: [DTIC AD0012951](https://archive.org/details/DTIC_AD0012951).
 - Shock data: [LASL Shock Hugoniot Data](https://archive.org/details/LASL_Shock_Hugoniot_Data), read from the scan by a script.
 - Drag tables: G1 and G7 from the [ballistics-engine](https://docs.rs/crate/ballistics-engine/0.32.0) package.
+- Tank sizes, weights, crews and engines: the fact boxes of the Wikipedia articles about each tank, read in December 2026.
+- Armour thicknesses to compare with: [War Thunder wiki](https://wiki.warthunder.com/ground), read in December 2026. It is a game, so it is not proof on its own.
+- T-64A and T-72A armour layers and strength: [Tankograd, T-72 part 2](https://thesovietarmourblog.blogspot.com/2017/12/t-72-part-2.html). T-80B layers: [War Thunder forum](https://forum.warthunder.com/t/making-russian-tank-protection-more-realistic/14125).
 - 76 mm against the Panther: [DTIC AD1045347](https://archive.org/details/DTIC_AD1045347).
 
 `full_calibre.py` and `drag.py` are the earlier, simpler models. They remain as independent checks and for the ricochet label.
