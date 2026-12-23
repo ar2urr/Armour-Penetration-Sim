@@ -5,6 +5,7 @@ const DrawScreen = preload("res://ui/draw_screen.gd")
 const FireScreen = preload("res://ui/fire_screen.gd")
 const Look = preload("res://ui/look.gd")
 const NumberScreen = preload("res://scenes/designer.tscn")
+const TankScreen = preload("res://ui/tank_screen.gd")
 
 var settings_path = "user://settings.cfg"
 var drawings_path = "user://drawings.json"
@@ -14,6 +15,7 @@ var shell_screen
 var armour_screen
 var fire_screen
 var number_screen
+var tank_screen
 var screens = []
 var buttons = []
 var fast_check
@@ -38,6 +40,8 @@ func _ready():
 	fire_screen = FireScreen.new()
 	fire_screen.shell_screen = shell_screen
 	fire_screen.armour_screen = armour_screen
+	tank_screen = TankScreen.new()
+	tank_screen.shell_screen = shell_screen
 	number_screen = NumberScreen.instantiate()
 	shell_screen.save_path = drawings_path
 	armour_screen.save_path = drawings_path
@@ -46,6 +50,7 @@ func _ready():
 	add_screen(top, list, "Draw armour", armour_screen)
 	add_screen(top, list, "Fire", fire_screen)
 	add_screen(top, list, "Design with numbers", number_screen)
+	add_screen(top, list, "Tanks", tank_screen)
 
 	var space = Control.new()
 	space.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -83,8 +88,8 @@ func show_screen(number):
 	for i in range(screens.size()):
 		screens[i].visible = i == number
 		buttons[i].set_pressed_no_signal(i == number)
-	if screens[number] == fire_screen:
-		fire_screen.design_changed()
+	if screens[number] in [fire_screen, tank_screen]:
+		screens[number].design_changed()
 
 func set_fast(on):
 	for screen in screens:
