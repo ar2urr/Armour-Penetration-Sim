@@ -1,0 +1,57 @@
+{
+ "note": "mm, from the hips: x is forward, y is up, z is to the right. danger: 3 = out at once, 2 = out soon, 1 = wounded",
+ "body": [
+  {"name": "Head", "type": "round", "center": [10, 805, 0], "size": [98, 122, 78], "danger": 2, "upper": true},
+  {"name": "Neck", "type": "limb", "a": [-5, 620, 0], "b": [0, 710, 0], "radius": 56, "danger": 2, "upper": true},
+  {"name": "Chest", "type": "round", "center": [0, 450, 0], "size": [118, 195, 172], "danger": 2, "upper": true},
+  {"name": "Belly", "type": "round", "center": [5, 205, 0], "size": [112, 165, 152], "danger": 1, "upper": true},
+  {"name": "Hips", "type": "round", "center": [0, 65, 0], "size": [115, 95, 170], "danger": 1, "upper": true},
+  {"name": "Left upper arm", "type": "limb", "a": [0, 585, -195], "b": [80, 330, -235], "radius": 47, "danger": 1, "upper": true},
+  {"name": "Right upper arm", "type": "limb", "a": [0, 585, 195], "b": [80, 330, 235], "radius": 47, "danger": 1, "upper": true},
+  {"name": "Left forearm", "type": "limb", "a": [80, 330, -235], "b": [330, 340, -130], "radius": 38, "danger": 1, "upper": true},
+  {"name": "Right forearm", "type": "limb", "a": [80, 330, 235], "b": [330, 340, 130], "radius": 38, "danger": 1, "upper": true}
+ ],
+ "legs": {
+  "sitting": [
+   {"name": "Left thigh", "type": "limb", "a": [30, 65, -90], "b": [450, 165, -115], "radius": 74, "danger": 1},
+   {"name": "Right thigh", "type": "limb", "a": [30, 65, 90], "b": [450, 165, 115], "radius": 74, "danger": 1},
+   {"name": "Left lower leg", "type": "limb", "a": [450, 165, -115], "b": [750, -85, -115], "radius": 50, "danger": 1},
+   {"name": "Right lower leg", "type": "limb", "a": [450, 165, 115], "b": [750, -85, 115], "radius": 50, "danger": 1},
+   {"name": "Left thigh artery", "type": "limb", "a": [40, 72, -72], "b": [440, 160, -100], "radius": 6, "danger": 2, "organ": true},
+   {"name": "Right thigh artery", "type": "limb", "a": [40, 72, 72], "b": [440, 160, 100], "radius": 6, "danger": 2, "organ": true},
+   {"name": "Left thigh bone", "type": "limb", "a": [20, 65, -100], "b": [450, 165, -115], "radius": 15, "danger": 2, "organ": true, "bone": true},
+   {"name": "Right thigh bone", "type": "limb", "a": [20, 65, 100], "b": [450, 165, 115], "radius": 15, "danger": 2, "organ": true, "bone": true}
+  ],
+  "standing": [
+   {"name": "Left thigh", "type": "limb", "a": [0, 60, -90], "b": [25, -390, -105], "radius": 74, "danger": 1},
+   {"name": "Right thigh", "type": "limb", "a": [0, 60, 90], "b": [25, -390, 105], "radius": 74, "danger": 1},
+   {"name": "Left lower leg", "type": "limb", "a": [25, -390, -105], "b": [0, -810, -110], "radius": 50, "danger": 1},
+   {"name": "Right lower leg", "type": "limb", "a": [25, -390, 105], "b": [0, -810, 110], "radius": 50, "danger": 1},
+   {"name": "Left thigh artery", "type": "limb", "a": [20, 50, -72], "b": [25, -370, -90], "radius": 6, "danger": 2, "organ": true},
+   {"name": "Right thigh artery", "type": "limb", "a": [20, 50, 72], "b": [25, -370, 90], "radius": 6, "danger": 2, "organ": true},
+   {"name": "Left thigh bone", "type": "limb", "a": [0, 60, -100], "b": [25, -390, -105], "radius": 15, "danger": 2, "organ": true, "bone": true},
+   {"name": "Right thigh bone", "type": "limb", "a": [0, 60, 100], "b": [25, -390, 105], "radius": 15, "danger": 2, "organ": true, "bone": true}
+  ]
+ },
+ "organs": [
+  {"name": "Brain", "type": "round", "center": [8, 838, 0], "size": [78, 62, 64], "danger": 3},
+  {"name": "Left eye", "type": "round", "center": [80, 803, -32], "size": [12, 12, 12], "danger": 2},
+  {"name": "Right eye", "type": "round", "center": [80, 803, 32], "size": [12, 12, 12], "danger": 2},
+  {"name": "Left neck artery", "type": "limb", "a": [15, 600, -28], "b": [15, 745, -34], "radius": 5, "danger": 3},
+  {"name": "Right neck artery", "type": "limb", "a": [15, 600, 28], "b": [15, 745, 34], "radius": 5, "danger": 3},
+  {"name": "Windpipe", "type": "limb", "a": [25, 520, 0], "b": [38, 715, 0], "radius": 10, "danger": 2},
+  {"name": "Heart", "type": "round", "center": [38, 435, -22], "size": [44, 58, 46], "danger": 3},
+  {"name": "Main artery", "type": "limb", "a": [-32, 170, -6], "b": [-28, 470, -8], "radius": 12, "danger": 3},
+  {"name": "Left lung", "type": "round", "center": [-2, 465, -84], "size": [78, 128, 56], "danger": 2},
+  {"name": "Right lung", "type": "round", "center": [-2, 465, 84], "size": [78, 128, 58], "danger": 2},
+  {"name": "Liver", "type": "round", "center": [22, 312, 48], "size": [66, 56, 88], "danger": 2},
+  {"name": "Stomach", "type": "round", "center": [36, 298, -52], "size": [44, 58, 46], "danger": 2},
+  {"name": "Spleen", "type": "round", "center": [-34, 318, -96], "size": [26, 46, 22], "danger": 2},
+  {"name": "Pancreas", "type": "round", "center": [2, 262, -8], "size": [16, 18, 70], "danger": 2},
+  {"name": "Left kidney", "type": "round", "center": [-62, 248, -58], "size": [20, 52, 26], "danger": 2},
+  {"name": "Right kidney", "type": "round", "center": [-62, 238, 58], "size": [20, 52, 26], "danger": 2},
+  {"name": "Intestines", "type": "round", "center": [40, 165, 0], "size": [58, 78, 108], "danger": 2},
+  {"name": "Bladder", "type": "round", "center": [48, 62, 0], "size": [34, 30, 40], "danger": 1},
+  {"name": "Spine", "type": "limb", "a": [-78, 50, 0], "b": [-48, 690, 0], "radius": 21, "danger": 3, "bone": true}
+ ]
+}

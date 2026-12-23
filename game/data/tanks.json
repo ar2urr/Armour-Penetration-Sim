@@ -1,0 +1,1036 @@
+{
+ "shells": [
+  {
+   "name": "13 mm anti-tank rifle",
+   "era": "First World War",
+   "type": "AP",
+   "calibre_mm": 13.2,
+   "velocity": 785,
+   "length_calibres": 4.12,
+   "windshield": true
+  },
+  {
+   "name": "57 mm 6-pounder AP",
+   "era": "First World War",
+   "type": "AP",
+   "calibre_mm": 57,
+   "velocity": 411,
+   "length_calibres": 2.87,
+   "windshield": false
+  },
+  {
+   "name": "77 mm field gun AP",
+   "era": "First World War",
+   "type": "AP",
+   "calibre_mm": 77,
+   "velocity": 465,
+   "length_calibres": 2.9,
+   "windshield": false
+  },
+  {
+   "name": "37 mm AP (Pak 36)",
+   "era": "Between the wars",
+   "type": "AP",
+   "calibre_mm": 37,
+   "velocity": 745,
+   "length_calibres": 2.68,
+   "windshield": true
+  },
+  {
+   "name": "45 mm AP",
+   "era": "Between the wars",
+   "type": "AP",
+   "calibre_mm": 45,
+   "velocity": 760,
+   "length_calibres": 3.03,
+   "windshield": true
+  },
+  {
+   "name": "40 mm 2-pounder AP",
+   "era": "Between the wars",
+   "type": "AP",
+   "calibre_mm": 40,
+   "velocity": 792,
+   "length_calibres": 3.23,
+   "windshield": true
+  },
+  {
+   "name": "50 mm APC (Panzer III)",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 50,
+   "velocity": 835,
+   "length_calibres": 3.16,
+   "windshield": true
+  },
+  {
+   "name": "75 mm APC (Sherman)",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 75,
+   "velocity": 618,
+   "length_calibres": 3.04,
+   "windshield": true
+  },
+  {
+   "name": "75 mm APC (Panzer IV)",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 75,
+   "velocity": 750,
+   "length_calibres": 3.1,
+   "windshield": true
+  },
+  {
+   "name": "76 mm AP (T-34)",
+   "era": "Second World War",
+   "type": "AP",
+   "calibre_mm": 76.2,
+   "velocity": 655,
+   "length_calibres": 2.8,
+   "windshield": true
+  },
+  {
+   "name": "75 mm APC (Panther)",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 75,
+   "velocity": 935,
+   "length_calibres": 3.1,
+   "windshield": true
+  },
+  {
+   "name": "85 mm AP (T-34-85)",
+   "era": "Second World War",
+   "type": "AP",
+   "calibre_mm": 85,
+   "velocity": 792,
+   "length_calibres": 2.92,
+   "windshield": true
+  },
+  {
+   "name": "88 mm APC (Tiger I)",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 88,
+   "velocity": 773,
+   "length_calibres": 2.92,
+   "windshield": true
+  },
+  {
+   "name": "88 mm APC (Tiger II)",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 88,
+   "velocity": 1000,
+   "length_calibres": 2.92,
+   "windshield": true
+  },
+  {
+   "name": "17-pounder APC",
+   "era": "Second World War",
+   "type": "APC",
+   "calibre_mm": 76.2,
+   "velocity": 884,
+   "length_calibres": 3.31,
+   "windshield": true
+  },
+  {
+   "name": "122 mm AP (IS-2)",
+   "era": "Second World War",
+   "type": "AP",
+   "calibre_mm": 121.9,
+   "velocity": 795,
+   "length_calibres": 2.73,
+   "windshield": true
+  },
+  {
+   "name": "90 mm tungsten core (Pershing)",
+   "era": "Second World War",
+   "type": "HVAP",
+   "calibre_mm": 90,
+   "velocity": 1021,
+   "core_length_calibres": 3.25,
+   "length_calibres": 3.2,
+   "core_diameter_mm": 47.8,
+   "windshield": true
+  },
+  {
+   "name": "Bazooka 60 mm HEAT",
+   "era": "Second World War",
+   "type": "heat",
+   "calibre_mm": 60,
+   "velocity": 82,
+   "length_calibres": 3.2,
+   "cone_mm": 54,
+   "standoff_mm": 90,
+   "build_quality": 62,
+   "windshield": true
+  },
+  {
+   "name": "Panzerfaust 60 HEAT",
+   "era": "Second World War",
+   "type": "heat",
+   "calibre_mm": 149,
+   "velocity": 45,
+   "length_calibres": 1.0,
+   "cone_mm": 139,
+   "standoff_mm": 150,
+   "build_quality": 44,
+   "windshield": true
+  },
+  {
+   "name": "100 mm APC (T-55)",
+   "era": "Cold War",
+   "type": "APC",
+   "calibre_mm": 100,
+   "velocity": 895,
+   "length_calibres": 3.07,
+   "windshield": true
+  },
+  {
+   "name": "105 mm HEAT",
+   "era": "Cold War",
+   "type": "heat",
+   "calibre_mm": 105,
+   "velocity": 1173,
+   "length_calibres": 4,
+   "cone_mm": 88,
+   "standoff_mm": 180,
+   "build_quality": 85,
+   "windshield": true
+  },
+  {
+   "name": "RPG-7 HEAT",
+   "era": "Cold War",
+   "type": "heat",
+   "calibre_mm": 93,
+   "velocity": 300,
+   "length_calibres": 3,
+   "cone_mm": 85,
+   "standoff_mm": 180,
+   "build_quality": 98,
+   "windshield": true
+  },
+  {
+   "name": "115 mm steel rod (T-62)",
+   "era": "Cold War",
+   "type": "rod",
+   "calibre_mm": 115,
+   "velocity": 1615,
+   "rod_length_mm": 430,
+   "rod_diameter_mm": 42,
+   "rod_material": "steel",
+   "windshield": true
+  },
+  {
+   "name": "105 mm tungsten rod",
+   "era": "Cold War",
+   "type": "rod",
+   "calibre_mm": 105,
+   "velocity": 1455,
+   "rod_length_mm": 400,
+   "rod_diameter_mm": 26,
+   "rod_material": "tungsten",
+   "windshield": true
+  },
+  {
+   "name": "125 mm tungsten rod",
+   "era": "Cold War",
+   "type": "rod",
+   "calibre_mm": 125,
+   "velocity": 1700,
+   "rod_length_mm": 450,
+   "rod_diameter_mm": 30,
+   "rod_material": "tungsten",
+   "windshield": true
+  },
+  {
+   "name": "120 mm tungsten rod",
+   "era": "Modern",
+   "type": "rod",
+   "calibre_mm": 120,
+   "velocity": 1650,
+   "rod_length_mm": 640,
+   "rod_diameter_mm": 24,
+   "rod_material": "tungsten",
+   "windshield": true
+  },
+  {
+   "name": "120 mm uranium rod",
+   "era": "Modern",
+   "type": "rod",
+   "calibre_mm": 120,
+   "velocity": 1680,
+   "rod_length_mm": 760,
+   "rod_diameter_mm": 22,
+   "rod_material": "du",
+   "windshield": true
+  },
+  {
+   "name": "120 mm long gun rod",
+   "era": "Modern",
+   "type": "rod",
+   "calibre_mm": 120,
+   "velocity": 1750,
+   "rod_length_mm": 720,
+   "rod_diameter_mm": 22,
+   "rod_material": "tungsten",
+   "windshield": true
+  },
+  {
+   "name": "Heavy guided missile",
+   "era": "Modern",
+   "type": "heat",
+   "calibre_mm": 152,
+   "velocity": 300,
+   "length_calibres": 5,
+   "cone_mm": 145,
+   "standoff_mm": 700,
+   "build_quality": 95,
+   "windshield": true
+  }
+ ],
+ "tanks": [
+  {
+   "id": "mark_iv",
+   "name": "Mark IV",
+   "nation": "United Kingdom",
+   "year": 1917,
+   "era": "First World War",
+   "weight_t": 28.4,
+   "note": "",
+   "armour_t": 6.3
+  },
+  {
+   "id": "whippet",
+   "name": "Whippet",
+   "nation": "United Kingdom",
+   "year": 1918,
+   "era": "First World War",
+   "weight_t": 14.2,
+   "note": "",
+   "armour_t": 3.6
+  },
+  {
+   "id": "renault_ft",
+   "name": "Renault FT",
+   "nation": "France",
+   "year": 1917,
+   "era": "First World War",
+   "weight_t": 6.5,
+   "note": "",
+   "armour_t": 2.3
+  },
+  {
+   "id": "schneider",
+   "name": "Schneider CA1",
+   "nation": "France",
+   "year": 1917,
+   "era": "First World War",
+   "weight_t": 13.6,
+   "note": "",
+   "armour_t": 4.1
+  },
+  {
+   "id": "saint_chamond",
+   "name": "Saint-Chamond",
+   "nation": "France",
+   "year": 1917,
+   "era": "First World War",
+   "weight_t": 23,
+   "note": "",
+   "armour_t": 5.4
+  },
+  {
+   "id": "a7v",
+   "name": "A7V",
+   "nation": "Germany",
+   "year": 1918,
+   "era": "First World War",
+   "weight_t": 31.5,
+   "note": "",
+   "armour_t": 9.7
+  },
+  {
+   "id": "t26",
+   "name": "T-26",
+   "nation": "Soviet Union",
+   "year": 1933,
+   "era": "Between the wars",
+   "weight_t": 9.6,
+   "note": "",
+   "armour_t": 3.1
+  },
+  {
+   "id": "bt7",
+   "name": "BT-7",
+   "nation": "Soviet Union",
+   "year": 1935,
+   "era": "Between the wars",
+   "weight_t": 13.9,
+   "note": "",
+   "armour_t": 3.7
+  },
+  {
+   "id": "t28",
+   "name": "T-28",
+   "nation": "Soviet Union",
+   "year": 1933,
+   "era": "Between the wars",
+   "weight_t": 28,
+   "note": "",
+   "armour_t": 8.4
+  },
+  {
+   "id": "char_b1",
+   "name": "Char B1 bis",
+   "nation": "France",
+   "year": 1936,
+   "era": "Between the wars",
+   "weight_t": 31.5,
+   "note": "",
+   "armour_t": 16.6
+  },
+  {
+   "id": "r35",
+   "name": "Renault R35",
+   "nation": "France",
+   "year": 1936,
+   "era": "Between the wars",
+   "weight_t": 10.6,
+   "note": "",
+   "armour_t": 5.3
+  },
+  {
+   "id": "s35",
+   "name": "SOMUA S35",
+   "nation": "France",
+   "year": 1936,
+   "era": "Between the wars",
+   "weight_t": 19.5,
+   "note": "",
+   "armour_t": 9.4
+  },
+  {
+   "id": "pz2",
+   "name": "Panzer II Ausf. C",
+   "nation": "Germany",
+   "year": 1937,
+   "era": "Second World War",
+   "weight_t": 8.9,
+   "note": "",
+   "armour_t": 2.9
+  },
+  {
+   "id": "pz38t",
+   "name": "Panzer 38(t) Ausf. E",
+   "nation": "Czechoslovakia",
+   "year": 1939,
+   "era": "Second World War",
+   "weight_t": 9.85,
+   "note": "",
+   "armour_t": 4.5
+  },
+  {
+   "id": "pz3",
+   "name": "Panzer III Ausf. J",
+   "nation": "Germany",
+   "year": 1941,
+   "era": "Second World War",
+   "weight_t": 21.5,
+   "note": "",
+   "armour_t": 9.4
+  },
+  {
+   "id": "pz4",
+   "name": "Panzer IV Ausf. H",
+   "nation": "Germany",
+   "year": 1943,
+   "era": "Second World War",
+   "weight_t": 25,
+   "note": "",
+   "armour_t": 9.6
+  },
+  {
+   "id": "stug3",
+   "name": "StuG III Ausf. G",
+   "nation": "Germany",
+   "year": 1942,
+   "era": "Second World War",
+   "weight_t": 23.9,
+   "note": "",
+   "armour_t": 10.1
+  },
+  {
+   "id": "panther",
+   "name": "Panther Ausf. G",
+   "nation": "Germany",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 44.8,
+   "note": "",
+   "armour_t": 19.0
+  },
+  {
+   "id": "tiger1",
+   "name": "Tiger I",
+   "nation": "Germany",
+   "year": 1942,
+   "era": "Second World War",
+   "weight_t": 57,
+   "note": "",
+   "armour_t": 26.8
+  },
+  {
+   "id": "tiger2",
+   "name": "Tiger II",
+   "nation": "Germany",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 69.8,
+   "note": "",
+   "armour_t": 38.0
+  },
+  {
+   "id": "t34",
+   "name": "T-34",
+   "nation": "Soviet Union",
+   "year": 1942,
+   "era": "Second World War",
+   "weight_t": 28.5,
+   "note": "",
+   "armour_t": 13.4
+  },
+  {
+   "id": "t34_85",
+   "name": "T-34-85",
+   "nation": "Soviet Union",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 32.2,
+   "note": "",
+   "armour_t": 16.2
+  },
+  {
+   "id": "kv1",
+   "name": "KV-1",
+   "nation": "Soviet Union",
+   "year": 1941,
+   "era": "Second World War",
+   "weight_t": 45,
+   "note": "",
+   "armour_t": 22.2
+  },
+  {
+   "id": "is2",
+   "name": "IS-2",
+   "nation": "Soviet Union",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 46,
+   "note": "",
+   "armour_t": 25.6
+  },
+  {
+   "id": "is3",
+   "name": "IS-3",
+   "nation": "Soviet Union",
+   "year": 1945,
+   "era": "Second World War",
+   "weight_t": 45.8,
+   "note": "",
+   "armour_t": 31.5
+  },
+  {
+   "id": "m3_stuart",
+   "name": "M3 Stuart",
+   "nation": "United States",
+   "year": 1941,
+   "era": "Second World War",
+   "weight_t": 12.7,
+   "note": "",
+   "armour_t": 5.4
+  },
+  {
+   "id": "m3_lee",
+   "name": "M3 Lee",
+   "nation": "United States",
+   "year": 1941,
+   "era": "Second World War",
+   "weight_t": 27.2,
+   "note": "",
+   "armour_t": 12.0
+  },
+  {
+   "id": "sherman",
+   "name": "M4A3 Sherman (75)",
+   "nation": "United States",
+   "year": 1942,
+   "era": "Second World War",
+   "weight_t": 31.6,
+   "note": "",
+   "armour_t": 15.3
+  },
+  {
+   "id": "firefly",
+   "name": "Sherman Firefly",
+   "nation": "United Kingdom",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 34.75,
+   "note": "",
+   "armour_t": 15.3
+  },
+  {
+   "id": "chaffee",
+   "name": "M24 Chaffee",
+   "nation": "United States",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 18.4,
+   "note": "",
+   "armour_t": 6.1
+  },
+  {
+   "id": "pershing",
+   "name": "M26 Pershing",
+   "nation": "United States",
+   "year": 1945,
+   "era": "Second World War",
+   "weight_t": 41.9,
+   "note": "",
+   "armour_t": 22.7
+  },
+  {
+   "id": "matilda2",
+   "name": "Matilda II",
+   "nation": "United Kingdom",
+   "year": 1939,
+   "era": "Second World War",
+   "weight_t": 25.4,
+   "note": "",
+   "armour_t": 14.6
+  },
+  {
+   "id": "valentine",
+   "name": "Valentine Mk II",
+   "nation": "United Kingdom",
+   "year": 1940,
+   "era": "Second World War",
+   "weight_t": 16.3,
+   "note": "",
+   "armour_t": 9.4
+  },
+  {
+   "id": "crusader",
+   "name": "Crusader Mk III",
+   "nation": "United Kingdom",
+   "year": 1942,
+   "era": "Second World War",
+   "weight_t": 20,
+   "note": "",
+   "armour_t": 7.2
+  },
+  {
+   "id": "cromwell",
+   "name": "Cromwell",
+   "nation": "United Kingdom",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 28,
+   "note": "",
+   "armour_t": 12.3
+  },
+  {
+   "id": "churchill",
+   "name": "Churchill Mk VII",
+   "nation": "United Kingdom",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 40.7,
+   "note": "",
+   "armour_t": 28.7
+  },
+  {
+   "id": "comet",
+   "name": "Comet",
+   "nation": "United Kingdom",
+   "year": 1944,
+   "era": "Second World War",
+   "weight_t": 33.5,
+   "note": "",
+   "armour_t": 15.7
+  },
+  {
+   "id": "ha_go",
+   "name": "Type 95 Ha-Go",
+   "nation": "Japan",
+   "year": 1936,
+   "era": "Second World War",
+   "weight_t": 7.4,
+   "note": "",
+   "armour_t": 2.4
+  },
+  {
+   "id": "chi_ha",
+   "name": "Type 97 Chi-Ha",
+   "nation": "Japan",
+   "year": 1938,
+   "era": "Second World War",
+   "weight_t": 15,
+   "note": "",
+   "armour_t": 4.1
+  },
+  {
+   "id": "m13_40",
+   "name": "Fiat M13/40",
+   "nation": "Italy",
+   "year": 1940,
+   "era": "Second World War",
+   "weight_t": 14,
+   "note": "",
+   "armour_t": 5.0
+  },
+  {
+   "id": "t55",
+   "name": "T-55",
+   "nation": "Soviet Union",
+   "year": 1958,
+   "era": "Cold War",
+   "weight_t": 36.5,
+   "note": "",
+   "armour_t": 22.1
+  },
+  {
+   "id": "t62",
+   "name": "T-62",
+   "nation": "Soviet Union",
+   "year": 1961,
+   "era": "Cold War",
+   "weight_t": 37,
+   "note": "",
+   "armour_t": 24.7
+  },
+  {
+   "id": "t64",
+   "name": "T-64A",
+   "nation": "Soviet Union",
+   "year": 1969,
+   "era": "Cold War",
+   "weight_t": 38,
+   "note": "Composite armour values are published estimates",
+   "armour_t": 22.2
+  },
+  {
+   "id": "t72",
+   "name": "T-72A",
+   "nation": "Soviet Union",
+   "year": 1979,
+   "era": "Cold War",
+   "weight_t": 41.5,
+   "note": "Composite armour values are published estimates",
+   "armour_t": 24.5
+  },
+  {
+   "id": "t80",
+   "name": "T-80B",
+   "nation": "Soviet Union",
+   "year": 1978,
+   "era": "Cold War",
+   "weight_t": 42.5,
+   "note": "Composite armour values are published estimates",
+   "armour_t": 24.0
+  },
+  {
+   "id": "pt76",
+   "name": "PT-76",
+   "nation": "Soviet Union",
+   "year": 1952,
+   "era": "Cold War",
+   "weight_t": 14.6,
+   "note": "",
+   "armour_t": 4.5
+  },
+  {
+   "id": "m48",
+   "name": "M48A3 Patton",
+   "nation": "United States",
+   "year": 1953,
+   "era": "Cold War",
+   "weight_t": 47.6,
+   "note": "",
+   "armour_t": 27.1
+  },
+  {
+   "id": "m60",
+   "name": "M60A1",
+   "nation": "United States",
+   "year": 1962,
+   "era": "Cold War",
+   "weight_t": 52.6,
+   "note": "",
+   "armour_t": 29.1
+  },
+  {
+   "id": "centurion",
+   "name": "Centurion Mk 5",
+   "nation": "United Kingdom",
+   "year": 1955,
+   "era": "Cold War",
+   "weight_t": 51,
+   "note": "",
+   "armour_t": 22.0
+  },
+  {
+   "id": "chieftain",
+   "name": "Chieftain Mk 5",
+   "nation": "United Kingdom",
+   "year": 1967,
+   "era": "Cold War",
+   "weight_t": 55,
+   "note": "",
+   "armour_t": 26.0
+  },
+  {
+   "id": "leopard1",
+   "name": "Leopard 1",
+   "nation": "West Germany",
+   "year": 1965,
+   "era": "Cold War",
+   "weight_t": 40,
+   "note": "",
+   "armour_t": 14.9
+  },
+  {
+   "id": "amx13",
+   "name": "AMX-13/75",
+   "nation": "France",
+   "year": 1953,
+   "era": "Cold War",
+   "weight_t": 14.5,
+   "note": "",
+   "armour_t": 5.2
+  },
+  {
+   "id": "amx30",
+   "name": "AMX-30B",
+   "nation": "France",
+   "year": 1966,
+   "era": "Cold War",
+   "weight_t": 36,
+   "note": "",
+   "armour_t": 16.6
+  },
+  {
+   "id": "strv103",
+   "name": "Stridsvagn 103",
+   "nation": "Sweden",
+   "year": 1967,
+   "era": "Cold War",
+   "weight_t": 39.7,
+   "note": "",
+   "armour_t": 15.3
+  },
+  {
+   "id": "type74",
+   "name": "Type 74",
+   "nation": "Japan",
+   "year": 1975,
+   "era": "Cold War",
+   "weight_t": 38,
+   "note": "",
+   "armour_t": 17.6
+  },
+  {
+   "id": "leopard2a4",
+   "name": "Leopard 2A4",
+   "nation": "West Germany",
+   "year": 1985,
+   "era": "Cold War",
+   "weight_t": 55.2,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 28.8
+  },
+  {
+   "id": "challenger1",
+   "name": "Challenger 1",
+   "nation": "United Kingdom",
+   "year": 1983,
+   "era": "Cold War",
+   "weight_t": 62,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 28.6
+  },
+  {
+   "id": "t90",
+   "name": "T-90A",
+   "nation": "Russia",
+   "year": 2004,
+   "era": "Modern",
+   "weight_t": 46.5,
+   "note": "Real armour is secret, these are published estimates with its reactive armour counted in",
+   "armour_t": 25.4
+  },
+  {
+   "id": "t14",
+   "name": "T-14 Armata",
+   "nation": "Russia",
+   "year": 2015,
+   "era": "Modern",
+   "weight_t": 55,
+   "note": "Almost nothing about it is public, so the armour is a guess. The crew sits in the hull and the turret is empty",
+   "armour_t": 31.4
+  },
+  {
+   "id": "m1a2",
+   "name": "M1A2 Abrams",
+   "nation": "United States",
+   "year": 1992,
+   "era": "Modern",
+   "weight_t": 63,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 35.8
+  },
+  {
+   "id": "leopard2a6",
+   "name": "Leopard 2A6",
+   "nation": "Germany",
+   "year": 2001,
+   "era": "Modern",
+   "weight_t": 62.3,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 34.1
+  },
+  {
+   "id": "challenger2",
+   "name": "Challenger 2",
+   "nation": "United Kingdom",
+   "year": 1998,
+   "era": "Modern",
+   "weight_t": 64,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 30.9
+  },
+  {
+   "id": "leclerc",
+   "name": "Leclerc",
+   "nation": "France",
+   "year": 1992,
+   "era": "Modern",
+   "weight_t": 56.3,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 29.8
+  },
+  {
+   "id": "merkava4",
+   "name": "Merkava Mk 4",
+   "nation": "Israel",
+   "year": 2004,
+   "era": "Modern",
+   "weight_t": 65,
+   "note": "Real armour is secret, these are published estimates. The engine in front helps to protect the crew",
+   "armour_t": 37.5
+  },
+  {
+   "id": "k2",
+   "name": "K2 Black Panther",
+   "nation": "South Korea",
+   "year": 2014,
+   "era": "Modern",
+   "weight_t": 55,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 30.0
+  },
+  {
+   "id": "type90",
+   "name": "Type 90",
+   "nation": "Japan",
+   "year": 1990,
+   "era": "Modern",
+   "weight_t": 50.2,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 26.5
+  },
+  {
+   "id": "type10",
+   "name": "Type 10",
+   "nation": "Japan",
+   "year": 2012,
+   "era": "Modern",
+   "weight_t": 44,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 20.9
+  },
+  {
+   "id": "type99",
+   "name": "Type 99A",
+   "nation": "China",
+   "year": 2011,
+   "era": "Modern",
+   "weight_t": 55,
+   "note": "Real armour is secret, these are published estimates with its reactive armour counted in",
+   "armour_t": 32.9
+  },
+  {
+   "id": "ariete",
+   "name": "C1 Ariete",
+   "nation": "Italy",
+   "year": 1995,
+   "era": "Modern",
+   "weight_t": 54,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 25.6
+  },
+  {
+   "id": "arjun",
+   "name": "Arjun Mk 1A",
+   "nation": "India",
+   "year": 2021,
+   "era": "Modern",
+   "weight_t": 68,
+   "note": "Real armour is secret, these are published estimates with its reactive armour counted in",
+   "armour_t": 35.8
+  },
+  {
+   "id": "altay",
+   "name": "Altay",
+   "nation": "Turkey",
+   "year": 2023,
+   "era": "Modern",
+   "weight_t": 65,
+   "note": "Real armour is secret, these are published estimates",
+   "armour_t": 35.5
+  },
+  {
+   "id": "t84",
+   "name": "T-84 Oplot",
+   "nation": "Ukraine",
+   "year": 2009,
+   "era": "Modern",
+   "weight_t": 51,
+   "note": "Real armour is secret, these are published estimates with its reactive armour counted in",
+   "armour_t": 27.6
+  },
+  {
+   "id": "stand_standing",
+   "name": "Dummy behind a plate (standing)",
+   "nation": "",
+   "year": 0,
+   "era": "Test stands",
+   "weight_t": 0,
+   "note": "",
+   "armour_t": 0.6
+  },
+  {
+   "id": "stand_sitting",
+   "name": "Dummy behind a plate (sitting)",
+   "nation": "",
+   "year": 0,
+   "era": "Test stands",
+   "weight_t": 0,
+   "note": "",
+   "armour_t": 0.6
+  }
+ ]
+}
