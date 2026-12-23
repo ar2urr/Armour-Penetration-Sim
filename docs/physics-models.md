@@ -21,7 +21,7 @@ godot --path game
 - **Draw armour:** draw plates from the side. The shot comes from the left.
 - **Fire:** choose where and from what angle to hit. **Slow motion** shows the shot 5, 10, 20 or 30 times slower. Pressing it after a shot shows the same shot again.
 - **Design with numbers:** the same thing with sliders instead of drawing.
-- **Tanks:** 72 tanks from 1917 to today with crew, ammo, fuel, engine and electronics inside. Click on the tank to aim; the shot comes from where you look. **Normal** shows the tank from the outside, with the hole, the fire and the wreck. **X-ray** shows what is inside, and there the **Armour** slider makes the armour more or less see-through. **Cutaway** shows the tank cut open along the last shot, made of small grains; click on it to make it big, drag to move and scroll to zoom. Click on a crew member's name to see them up close with their organs. The last two entries in the tank menu are a dummy behind a steel plate. See [Tanks](#tanks).
+- **Tanks:** 72 tanks from 1917 to today with crew, ammo, fuel, engine and electronics inside. Click on the tank to aim; the shot comes from where you look. **Normal** shows the tank from the outside, with the hole, the fire and the wreck. When a shot does something inside, the camera goes closer and the armour opens around the shot, so you can see the fragments, the crew and the broken parts. Move the camera yourself at any time. **X-ray** shows what is inside, and there the **Armour** slider makes the armour more or less see-through. **Cutaway** shows the tank cut open along the last shot, made of small grains; click on it to make it big, drag to move and scroll to zoom. Click on a crew member's name to see them up close with their organs. The last two entries in the tank menu are a dummy behind a steel plate. See [Tanks](#tanks).
   - **Single shot** is the default: every shot hits a new tank. With **Multiple shots** the damage stays, so holes, broken parts and wounds add up until you press **Repair**. The list of shots shows any of them again. When the ammo has exploded you need a new tank.
   - Keys: F fire, M single or multiple shots, R repair, X normal or X-ray, C cutaway, 1-5 look from another side. **Help** (F1) explains every screen.
 - **Fast mode:** no 3D, pixel pictures, 30 frames per second, and fewer shots for the chances (at most 100 instead of 300, for tanks 60 instead of 150). Every tank has a 2D picture instead of the 3D model, from the front, side, rear or above. From the side it is cut open in the middle, so you can see how thick the armour is. Drag to move it. The physics is the same.
@@ -239,6 +239,16 @@ How good the numbers are:
 - Plate thicknesses were compared with the [War Thunder wiki](https://wiki.warthunder.com/ground) for the tanks with plain steel armour: 200 of 249 were within 15 % (or 3 mm). After that the S35, IS-3, T-55, M48 and Chieftain were changed, but only where another source or the way the plate was measured agreed. The rest are often other versions of the same tank, or curved armour that has no single thickness. Angles and turret shapes are simplified and were not checked. Curved armour is made of flat plates.
 - The upper front of the T-64A (80 mm steel, 105 mm glass fibre, 20 mm steel), T-72A (60, 105, 50) and T-80B (60, 105, 45) is shot through layer by layer. This gives 11-14 % less protection than published: T-64A 295 mm against rods and 395 mm against HEAT (published 330 and 450), T-72A 320 and 420 mm (published 360-400 and 490). The T-80B layers come from a forum post and have nothing to compare with.
 - Other composite armour is given as the steel it is worth, from the front or the side. For tanks that normally have reactive armour it is counted in, but it never gets used up.
+
+### How the tanks look
+
+The solver only knows the plates and the parts inside. Everything that makes a tank look real is drawn on top and a shell doesn't notice it: camouflage, hatches, boxes, exhausts, skirts and blocks of explosive armour, tools, antennas, markings. So a storage box or an explosive block in the picture never stops anything. A cast turret is drawn round, but the solver uses its flat plates, so the picture and the plates can differ by a few centimetres.
+
+- `game/ui/tank_looks.gd` says what every tank has. Change one line there to change a tank.
+- `game/ui/tank_details.gd` turns that into simple shapes and puts them on the armour.
+- `game/ui/tank_shapes.gd` makes the 3D meshes: wheels, tracks, barrels and round turrets. Fast mode draws the same shapes flat.
+
+The looks were made from general knowledge of these tanks, not measured from drawings. The size and angles of the hull and turret still come from `shared/tanks.json`, so shapes that the plates don't have are missing, like the pointed nose of the IS-3.
 
 ## Real rounds and explosives
 

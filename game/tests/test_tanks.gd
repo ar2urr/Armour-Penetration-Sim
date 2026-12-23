@@ -5,6 +5,8 @@ extends SceneTree
 const Damage = preload("res://solver/damage.gd")
 const Rays = preload("res://solver/rays.gd")
 const TankView = preload("res://ui/tank_view.gd")
+const Details = preload("res://ui/tank_details.gd")
+const Looks = preload("res://ui/tank_looks.gd")
 
 var checks = 0
 var errors = 0
@@ -108,6 +110,72 @@ func check_many_shots(screen, view):
 	screen.fire()
 	screen.set_keep(false)
 	check("back to single shots", screen.damage == null and view.state == null)
+
+# the things that are only for looks
+func check_looks(screen, view):
+	for row in screen.data["tanks"]:
+		if row["id"].begins_with("dummy") or Rays.load_tank(row["id"])["parts"].is_empty():
+			continue
+		check(row["id"] + " has its own look", Looks.TANKS.has(row["id"]))
+		var tank = Rays.load_tank(row["id"])
+		var look = Looks.get_look(tank)
+		for name in look["extra"]:
+			check("%s knows %s" % [row["id"], name], name == "heavy_skirts" or Details.new().has_method("extra_" + name))
+		check(row["id"] + " has only known words", look.keys().all(func(key): return Looks.NORMAL.has(key)))
+		var details = Details.make(tank)
+		check(row["id"] + " has details", details.size() > 25)
+		# nothing floats far away from the tank
+		var room = AABB(tank["plates"][0]["points"][0], Vector3.ZERO)
+		for plate in tank["plates"]:
+			for p in plate["points"]:
+				room = room.expand(p)
+		for part in tank["parts"]:
+			room = room.expand(part["center"] - part["size"] / 2).expand(part["center"] + part["size"] / 2)
+		room = room.grow(1000)
+		room.size.y += 900
+		check(row["id"] + " keeps them close", details.all(func(shape):
+			return (Array(shape["points"]) if shape.has("points") else [shape["place"].origin]).all(func(p): return p.is_finite() and room.has_point(p))))
+	# what happened inside is shown on the tank
+	screen.set_solid(true)
+	screen.open_tank("t34")
+	screen.open_shell("88 mm APC (Tiger I)")
+	var side = Vector3(0, 0, 1)
+	screen.aim(screen.tank["crew"][0]["center"] - side * 12000, side)
+	check("closed before the shot", view.window_size() == 0 and not view.groups["crew"].visible and not view.sign_text.visible)
+	view.look_at_all()
+	var before = view.camera.position
+	var result = null
+	for i in range(20):
+		screen.fire()
+		result = view.result
+		if result["perforated"] and not result["exploded"]:
+			break
+	view._process(0.2)
+	check("closed until it hits", view.window_size() == 0)
+	view._process(1.4)
+	check("open after it went through", view.window_size() > 0.6 and view.groups["crew"].visible and view.sign_text.visible and view.sign_text.text == "Went through")
+	check("camera goes closer", view.seen_distance < view.distance)
+	view.finish_shot()
+	check("camera goes back", view.camera.position.distance_to(before) < 0.01 and view.window_size() > 0.6)
+	screen.set_solid(false)
+	check("no opening in the X-ray picture", view.window_size() == 0 and view.groups["crew"].visible)
+	screen.set_solid(true)
+	screen.show_aim()
+	check("closed again", view.window_size() == 0 and not view.groups["crew"].visible and not view.sign_text.visible)
+	screen.fire()
+	view._process(1.5)
+	var there = view.camera.position
+	view.zoom(1.0)
+	check("the player takes over the camera", not view.follow and view.camera.position.distance_to(there) < 0.01)
+	view._process(1.5)
+	check("and keeps it", view.camera.position.distance_to(there) < 0.01 or view.result["exploded"])
+	# stopped by the armour, so there is nothing to see inside
+	screen.open_tank("tiger2")
+	screen.open_shell("37 mm APC (Pak 36)" if screen.data["shells"].any(func(shell): return shell["name"] == "37 mm APC (Pak 36)") else screen.data["shells"].filter(func(shell): return "37 mm" in shell["name"])[0]["name"])
+	screen.aim(Vector3(12000, 1300, 100), Vector3(-1, 0, 0))
+	screen.fire()
+	view._process(1.5)
+	check("stays closed when it is stopped", not view.result["perforated"] and view.window_size() == 0 and view.sign_text.visible and view.sign_text.text in ["Stopped", "Bounced off"])
 
 func check_menus(main, screen):
 	var menu = screen.tank_menu
@@ -278,6 +346,7 @@ func run():
 	await check_modes(screen)
 	check_explosives(screen)
 	check_many_shots(screen, screen.view)
+	check_looks(screen, screen.view)
 	check_menus(main, screen)
 
 	# clicking on the tank aims at it

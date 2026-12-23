@@ -11,7 +11,7 @@ void vertex() {
 
 void fragment() {
 	vec3 light;
-	ALBEDO = paint_with_hole(paint.rgb * COLOR.rgb, light);
+	ALBEDO = paint_with_hole(mix(COLOR.rgb, camouflage(paint.rgb) * COLOR.rgb, COLOR.a), light);
 	EMISSION = light;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;

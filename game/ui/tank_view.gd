@@ -4,20 +4,19 @@ extends SubViewportContainer
 
 const Look = preload("res://ui/look.gd")
 const Rays = preload("res://solver/rays.gd")
+const Details = preload("res://ui/tank_details.gd")
+const Looks = preload("res://ui/tank_looks.gd")
+const Shapes = preload("res://ui/tank_shapes.gd")
 
 # where the shot starts and its direction, in mm
 signal aimed(start, direction)
 
 const KIND_COLORS = {"engine": Color("7f8b99"), "gears": Color("5f7f95"), "drive": Color("8c78b8"), "fuel": Color("d98a2b"),
 		"ammo": Color("d8bd4a"), "electronics": Color("3fb58f"), "safety": Color("c9453a"), "gun": Color("59636e"),
-		"track": Color("33373b"), "wheel": Color("4a4f45")}
+		"track": Color("3a3936"), "wheel": Color("2f312f")}
 # which checkbox shows it
 const KIND_GROUPS = {"engine": "engine", "gears": "engine", "drive": "engine", "fuel": "fuel", "ammo": "ammo",
 		"electronics": "electronics", "safety": "electronics", "gun": "gun", "track": "outside", "wheel": "outside"}
-const PAINT = {"Germany": Color("a8935c"), "West Germany": Color("5c6b4a"), "United States": Color("6a6b45"), "Soviet Union": Color("4f6340"),
-		"Russia": Color("4f6340"), "United Kingdom": Color("6b6a4a"), "France": Color("5f7262"), "Japan": Color("7a7048"),
-		"Italy": Color("a0905f"), "Israel": Color("9c9478"), "Sweden": Color("55664a"), "China": Color("7d8052"), "Czechoslovakia": Color("72735c"),
-		"India": Color("998a5c"), "Turkey": Color("8f8762"), "South Korea": Color("56644a"), "Ukraine": Color("667050")}
 const ORGAN_COLORS = {"Brain": Color("e3a6b0"), "Heart": Color("c8303f"), "Main artery": Color("d8404b"), "lung": Color("e58f9b"),
 		"Liver": Color("93443a"), "Stomach": Color("d9a071"), "Spleen": Color("8a4a68"), "Pancreas": Color("dcc06f"),
 		"kidney": Color("a65247"), "Intestines": Color("dda58c"), "Bladder": Color("d9c65c"), "artery": Color("d8404b"),
@@ -31,6 +30,8 @@ const ARMOUR_END = 1.3
 const INSIDE_END = 1.9
 const SHOT_END = 4.5
 const FIRE_END = 9.0
+# the armour next to the shot opens in normal mode, so you can see what happened inside, in m
+const WINDOW = 0.62
 # the same as in armour.gdshaderinc
 const MOST_HOLES = 32
 
@@ -41,11 +42,14 @@ var effects = Node3D.new()
 # one of everything that a shot needs. Godot forgets how to draw a material when nothing uses it,
 # and learning it again would stop the picture for a moment in every shot
 var spare = Node3D.new()
+# says what happened, next to the hit
+var sign_text = Label3D.new()
 var lines = MeshInstance3D.new()
 var groups = {}
 var shown = {}
 
 var tank = null
+var look = null
 var result = null
 # what was already broken before the player fires, see tank_state() in damage.gd
 var state = null
@@ -69,6 +73,11 @@ var painted = []
 var burned = 0.0
 # the painted middle of every wheel: [number of the part, material, colour]
 var discs = []
+# wheels of the same size share one mesh
+var wheel_meshes = {}
+var wheel_count = 0
+# [node, place]
+var wheel_nodes = []
 var ground_material = ShaderMaterial.new()
 var body_materials = []
 var organ_materials = []
@@ -77,6 +86,9 @@ var focus = Vector3(0, 1.2, 0)
 var turn = Vector2(-0.25, 0.9)
 var distance = 11.0
 var close_up = false
+# during a shot the camera goes closer to the hit and a bit to the side, until the player moves it
+var follow = true
+var seen_distance = 11.0
 # show the whole tank, also when the picture gets another size
 var fitted = true
 var pressed_at = null
@@ -133,6 +145,16 @@ func _init():
 	viewport.add_child(lines)
 	make_spare()
 	viewport.add_child(spare)
+	sign_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign_text.no_depth_test = true
+	sign_text.fixed_size = true
+	sign_text.pixel_size = 0.0011
+	sign_text.font_size = 30
+	sign_text.outline_size = 10
+	sign_text.render_priority = 20
+	sign_text.outline_render_priority = 19
+	sign_text.hide()
+	viewport.add_child(sign_text)
 	resized.connect(func():
 		if fitted:
 			look_at_all()
@@ -151,10 +173,42 @@ func redraw():
 # --- looking around ---
 
 func place_camera():
-	var spin = Basis.from_euler(Vector3(turn.x, turn.y, 0))
-	camera.transform = Transform3D(spin, focus + spin * Vector3(0, 0, distance * further_away()))
+	var seen = seen_from()
+	seen_distance = seen[2]
+	var spin = Basis.from_euler(Vector3(seen[0].x, seen[0].y, 0))
+	camera.transform = Transform3D(spin, seen[1] + spin * Vector3(0, 0, seen_distance * further_away()))
+	if armour_material != null and tank != null:
+		show_window()
 	draw_lines()
 	redraw()
+
+# where the camera is now: [angles, what it looks at, distance]
+func seen_from():
+	var share = follow_share()
+	if share <= 0:
+		return [turn, focus, distance]
+	var path = result["path"][0]
+	var way = (path[1] - path[0]).normalized()
+	# look at the middle of what happens inside
+	var place = (path[1] + way * (500 if opens(result) else 0)) / 1000
+	return [turn + Vector2(-0.12, 0.62) * share, focus.lerp(place, share * 0.9), lerp(distance, min(distance, 5.2), share)]
+
+# 0 is the normal place of the camera, 1 is close to the hit
+func follow_share():
+	if result == null or result["path"].is_empty() or not follow or close_up:
+		return 0.0
+	var last = INSIDE_END - 0.1 if result["exploded"] else shot_end(result) - 0.9
+	return smoothstep(0.1, FLY_END + 0.35, time) * (1 - smoothstep(last, last + 0.9, time))
+
+# the player moves the camera, so it stays where it is now
+func stop_follow():
+	if follow_share() > 0:
+		var seen = seen_from()
+		turn = seen[0]
+		focus = seen[1]
+		distance = seen[2]
+		fitted = false
+	follow = false
 
 # or the turret flies out of the picture
 func further_away():
@@ -203,13 +257,24 @@ func set_close_up(on):
 
 # in normal mode the inside is behind the armour, only the dummies have nothing around them
 func is_seen(group):
-	return not solid or group in ["armour", "outside", "gun"] or tank["parts"].is_empty()
+	return not solid or group in ["armour", "outside", "gun"] or tank["parts"].is_empty() or window_size() > 0
+
+# did anything happen behind the armour
+static func opens(result):
+	return result != null and not result["path"].is_empty() and (result["perforated"] or result["spalled"])
+
+# how wide the armour is open at this moment, in m
+func window_size():
+	if not solid or not opens(result) or tank["parts"].is_empty() or (result["exploded"] and time > INSIDE_END + 0.15):
+		return 0.0
+	return WINDOW * smoothstep(FLY_END + 0.1, FLY_END + 0.55, time)
 
 func _gui_input(event):
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		if pressed_at != null and event.position.distance_to(pressed_at) > 5:
 			pressed_at = null
 		if pressed_at == null:
+			stop_follow()
 			turn -= Vector2(event.relative.y, event.relative.x) * 0.008
 			turn.x = clamp(turn.x, -1.55, 1.2)
 			place_camera()
@@ -229,6 +294,7 @@ func _gui_input(event):
 		zoom(1 / event.factor)
 
 func zoom(factor):
+	stop_follow()
 	distance = clamp(distance * factor, 0.8, 30.0)
 	fitted = false
 	place_camera()
@@ -275,6 +341,7 @@ func line_material(on_top):
 	look.vertex_color_use_as_albedo = true
 	# in front of everything, or you can't see it through the armour
 	look.no_depth_test = on_top
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	look.render_priority = 10
 	return look
 
@@ -363,10 +430,14 @@ func build():
 	part_colors = []
 	painted = []
 	discs = []
+	wheel_meshes = {}
+	wheel_count = 0
+	wheel_nodes = []
 	body_materials = []
 	organ_materials = []
 	if tank == null:
 		return
+	look = Looks.get_look(tank)
 	for group in ["armour", "outside", "gun", "engine", "fuel", "ammo", "electronics", "crew"]:
 		groups[group] = Node3D.new()
 		model.add_child(groups[group])
@@ -385,7 +456,7 @@ func build():
 	show_damage()
 
 static func get_paint(tank):
-	return PAINT.get(tank.get("nation", ""), Color("6d7480"))
+	return Looks.get_look(tank)["paint"] if Looks.TANKS.has(tank.get("id", "")) else Color("6d7480")
 
 # everything that belongs to the turret goes to the part that can fly away
 func parent_for(group, thing):
@@ -394,6 +465,7 @@ func parent_for(group, thing):
 func add_armour():
 	armour_material = ShaderMaterial.new()
 	armour_material.set_shader_parameter("paint", get_paint(tank))
+	set_camo(armour_material)
 	var turret = tank["plates"].filter(func(plate): return plate["where"] == "turret")
 	add_plates(tank["plates"].filter(func(plate): return plate["where"] != "turret"), groups["armour"])
 	add_plates(turret, lifted["armour"])
@@ -408,7 +480,14 @@ func add_plates(plates, parent):
 		return
 	var tool = SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings = cast_rings(plates)
 	for plate in plates:
+		if plate["name"] == "Gun shield" and Details.shield_hidden(look) and not tank["parts"].is_empty():
+			continue
+		# the outside of a cast turret is drawn round
+		var rounded = plate["cast"] and rings.size() > 1 and plate["name"].begins_with("Turret")
+		if plate["name"] == "Turret roof" and rings.size() > 1:
+			rounded = true
 		var points = plate["points"]
 		var flat = PackedVector2Array()
 		for p in points:
@@ -428,12 +507,14 @@ func add_plates(plates, parent):
 				if a.distance_to(b) < 1:
 					continue
 				var far = (middle - a).cross((b - a).normalized()).length() / 1000
-				add_triangle(tool, [middle, a, b], n, [Vector2(far, 1), Vector2(0, 1), Vector2(0, 1)])
+				if not rounded:
+					add_triangle(tool, [middle, a, b], n, [Vector2(far, 1), Vector2(0, 1), Vector2(0, 1)])
 				add_triangle(tool, [middle + inward, a + inward, b + inward], -n)
 		else:
 			for i in range(0, corners.size(), 3):
 				var triangle = [points[corners[i]], points[corners[i + 1]], points[corners[i + 2]]]
-				add_triangle(tool, triangle, n)
+				if not rounded:
+					add_triangle(tool, triangle, n)
 				add_triangle(tool, triangle.map(func(p): return p + inward), -n)
 		for i in range(points.size()):
 			var a = points[i - 1]
@@ -444,8 +525,12 @@ func add_plates(plates, parent):
 			add_triangle(tool, [a, b, b + inward], side)
 			add_triangle(tool, [a, b + inward, a + inward], side)
 	add_mesh(parent, tool.commit(), Transform3D.IDENTITY, armour_material)
+	if rings.size() > 1:
+		var all = Shapes.new()
+		all.add(Shapes.cast(rings), Transform3D.IDENTITY, Color.WHITE)
+		add_mesh(parent, all.commit(), Transform3D.IDENTITY, armour_material)
 	for plate in plates:
-		if plate["name"] == "Gun shield":
+		if plate["name"] == "Gun shield" and not (Details.shield_hidden(look) and not tank["parts"].is_empty()):
 			# fill the space between the shield and the turret
 			var box = AABB(plate["points"][0] / 1000, Vector3.ZERO)
 			for p in plate["points"]:
@@ -473,109 +558,35 @@ static func is_convex(flat):
 		way = turn
 	return true
 
-# distance in mm from this place to the edge of the plate, below 0 is outside
-static func edge_distance(plate, p):
-	var flat = PackedVector2Array()
-	var near = INF
-	var points = plate["points"]
-	for i in range(points.size()):
-		flat.append(Vector2(points[i][plate["a"]], points[i][plate["b"]]))
-		near = min(near, p.distance_to(Geometry3D.get_closest_point_to_segment(p, points[i - 1], points[i])))
-	return near if Geometry2D.is_point_in_polygon(Vector2(p[plate["a"]], p[plate["b"]]), flat) else -near
+# the corners of a cast turret at every height, from the bottom to the top, in m. Empty for a welded one
+static func cast_rings(plates):
+	var walls = plates.filter(func(plate): return plate["cast"] and plate["name"].begins_with("Turret"))
+	var count = 0
+	while count < walls.size() and is_equal_approx(walls[count]["points"][0].y, walls[0]["points"][0].y):
+		count += 1
+	if count < 8 or walls.size() % count != 0:
+		return []
+	var rings = []
+	for level in range(walls.size() / count):
+		rings.append(range(count).map(func(i): return walls[level * count + i]["points"][0] / 1000))
+	rings.append(range(count).map(func(i): return walls[walls.size() - count + i]["points"][3] / 1000))
+	return rings
 
-# the first plate straight above something: [plate, place on it], or null
-func roof_above(thing):
-	var best = null
-	for plate in tank["plates"]:
-		var n = plate["normal"]
-		if (plate["where"] == "turret") != (thing["where"] == "turret") or n.y < 0.35:
-			continue
-		var from = thing["center"]
-		var p = from + Vector3(0, n.dot(plate["points"][0] - from) / n.y, 0)
-		if p.y < from.y or edge_distance(plate, p) < 0:
-			continue
-		if plate["hole"] != null and Vector2(p.x - plate["hole"][0], p.z - plate["hole"][1]).length() < plate["hole"][2]:
-			continue
-		if best == null or p.y < best[1].y:
-			best = [plate, p]
-	return best
+func set_camo(material):
+	var camo = look["camo"]
+	material.set_shader_parameter("camo", 0 if camo == null else ["", "spots", "soft", "stripes", "pixels", "angles"].find(camo[0]))
+	if camo != null:
+		material.set_shader_parameter("camo_a", camo[1])
+		material.set_shader_parameter("camo_b", camo[2])
+		material.set_shader_parameter("camo_size", camo[3])
 
-# hatches, the grille over the engine and headlights. Only for looks, a shell doesn't notice them
+# everything small on the armour, see tank_details.gd
 func add_details():
-	if tank["parts"].is_empty():
-		return
-	var tools = {}
+	var details = Details.make(tank)
 	for where in ["hull", "turret"]:
-		tools[where] = SurfaceTool.new()
-		tools[where].begin(Mesh.PRIMITIVE_TRIANGLES)
-	var taken = []
-	for person in tank["crew"]:
-		var roof = roof_above(person)
-		if roof == null:
-			continue
-		var place = roof[1]
-		var wide = min(edge_distance(roof[0], place) - 25, 270.0)
-		if wide < 150 or taken.any(func(p): return p.distance_to(place) < 560):
-			continue
-		taken.append(place)
-		var tool = tools["turret" if person["where"] == "turret" else "hull"]
-		var spin = along(roof[0]["normal"], place / 1000)
-		wide /= 1000
-		add_shape(tool, tube_mesh(0.05, wide), spin, Color(0.8, 0.8, 0.8))
-		add_shape(tool, tube_mesh(0.09, wide * 0.84, wide * 0.78), spin, Color(1.04, 1.04, 1.04))
-		add_shape(tool, box_mesh(Vector3(wide * 0.7, 0.1, 0.07)), spin.translated_local(Vector3(0, 0, wide * 0.92)), Color(0.7, 0.7, 0.7))
-	for part in tank["parts"]:
-		if part["name"] != "Engine":
-			continue
-		var roof = roof_above(part)
-		if roof == null:
-			continue
-		var spin = along(roof[0]["normal"], roof[1] / 1000)
-		var wide = min(edge_distance(roof[0], roof[1]) * 0.85, 520.0) / 1000
-		if wide < 0.2:
-			continue
-		add_shape(tools["hull"], box_mesh(Vector3(wide * 2, 0.03, wide * 2)), spin, Color(0.16, 0.16, 0.16))
-		for i in range(9):
-			add_shape(tools["hull"], box_mesh(Vector3(wide * 1.96, 0.06, wide * 0.09)), spin.translated_local(Vector3(0, 0, wide * (i - 4) * 0.23)), Color(0.85, 0.85, 0.85))
-	# on the biggest plate at the front
-	var front = null
-	for plate in tank["plates"]:
-		if plate["where"] != "turret" and plate["normal"].x > 0.3 and plate["normal"].y > 0.15 and plate["name"] != "Gun shield":
-			if front == null or size_of(plate) > size_of(front):
-				front = plate
-	if front != null:
-		var n = front["normal"]
-		var up = (Vector3.UP - n * n.y).normalized()
-		var points = Array(front["points"])
-		var middle = middle_of(points)
-		var high = points.map(func(p): return (p - middle).dot(up)).max()
-		var side = points.map(func(p): return abs(p.z)).max()
-		for z in [-0.72, 0.72]:
-			var place = middle + up * high * 0.6 + Vector3(0, 0, side * z)
-			if edge_distance(front, place) < 90:
-				continue
-			place = (place + n * 90) / 1000
-			add_shape(tools["hull"], tube_mesh(0.13, 0.05, 0.085), along(Vector3.RIGHT, place), Color(0.75, 0.75, 0.75))
-			add_shape(tools["hull"], tube_mesh(0.02, 0.075), along(Vector3.RIGHT, place + Vector3(0.065, 0, 0)), Color(2.1, 2.1, 1.9))
-			add_shape(tools["hull"], tube_mesh(0.12, 0.018), along(n, place - n * 0.05), Color(0.6, 0.6, 0.6))
-	for where in tools:
-		var mesh = tools[where].commit()
+		var mesh = Shapes.from_details(details, where)
 		if mesh.get_surface_count() > 0:
 			add_mesh(lifted["armour"] if where == "turret" else groups["armour"], mesh, Transform3D.IDENTITY, armour_material)
-
-static func size_of(plate):
-	var box = AABB(plate["points"][0], Vector3.ZERO)
-	for p in plate["points"]:
-		box = box.expand(p)
-	return box.size.length()
-
-# add a whole mesh in one colour, the hole in the paint needs the place in the tank
-func add_shape(tool, mesh, place, color):
-	var arrays = mesh.surface_get_arrays(0)
-	for i in arrays[Mesh.ARRAY_INDEX]:
-		tool.set_color(color)
-		tool.set_normal((place.basis * arrays[Mesh.ARRAY_NORMAL][i]).normalized())
-		tool.add_vertex(place * arrays[Mesh.ARRAY_VERTEX][i])
 
 func add_triangle(tool, points, normal, edges = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]):
 	# the corners have to go clockwise when you look at the outside
@@ -615,13 +626,16 @@ func add_part(part):
 		if "carousel" in part["name"].to_lower():
 			add_carousel(group, center, part["radius"] / 1000, size.y, material)
 			return
-		add_mesh(group, tube_mesh(length, part["radius"] / 1000), along(way, center), material)
 		if kind == "wheel":
-			# rubber outside, a painted disc inside and a hub in the middle
-			var color = get_paint(tank).darkened(0.15)
-			discs.append([part_materials.size() - 1, make_material(color), color])
-			add_mesh(group, tube_mesh(length * 1.06, part["radius"] / 1000 * 0.8), along(way, center), discs[-1][1])
-			add_mesh(group, tube_mesh(length * 1.2, part["radius"] / 1000 * 0.28), along(way, center), material)
+			add_wheel(group, part, material)
+		elif kind == "gun":
+			var gun = gun_of(part)
+			var long = gun["length"] / 1000
+			var all = Shapes.new()
+			all.add(Shapes.barrel(look["barrel"], gun["calibre"] / 1000.0, abs(long)), Transform3D.IDENTITY, Color.WHITE)
+			add_mesh(group, all.commit(), along(Vector3(sign(long), 0, 0), Vector3(gun["x"], gun["y"], gun["z"]) / 1000), material)
+		else:
+			add_mesh(group, tube_mesh(length, part["radius"] / 1000), along(way, center), material)
 		return
 	if kind == "ammo":
 		add_rounds(group, center, size, material)
@@ -634,6 +648,42 @@ func add_part(part):
 			var light = make_material(Color("b8ffe6"))
 			light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			add_mesh(group, box_mesh(Vector3(size.x * 1.02, size.y * 0.25, size.z * 0.5)), Transform3D(Basis.IDENTITY, center + Vector3(0, size.y * 0.15, 0)), light)
+
+# the gun that this barrel belongs to
+func gun_of(part):
+	var best = tank["guns"][0]
+	for gun in tank["guns"]:
+		if (Vector3(gun["x"] + gun["length"] / 2.0, gun["y"], gun["z"]) - part["center"]).length() < (Vector3(best["x"] + best["length"] / 2.0, best["y"], best["z"]) - part["center"]).length():
+			best = gun
+	return best
+
+func add_wheel(group, part, material):
+	var side = sign(part["center"].z)
+	var kind = look["wheel"]
+	if "drive" in part["name"]:
+		kind = "drive"
+	elif "guide" in part["name"]:
+		kind = "guide"
+	var center = part["center"] / 1000
+	var width = part["size"].z / 1000 * 1.15
+	if look["overlap"] and not kind in ["drive", "guide"]:
+		# every second wheel is further outside
+		wheel_count += 1
+		center.z += side * width * (0.27 if wheel_count % 2 else -0.27)
+		width *= 0.5
+	var key = [kind, part["radius"], width]
+	if not wheel_meshes.has(key):
+		wheel_meshes[key] = Shapes.wheel(kind, part["radius"] / 1000, width)
+	var node = add_mesh(group, wheel_meshes[key], along(Vector3(0, 0, side), center), null)
+	# rubber outside, painted inside
+	var color = get_paint(tank).darkened(0.08)
+	discs.append([part_materials.size() - 1, make_material(color), color])
+	wheel_nodes.append([node, center])
+	var surfaces = node.mesh.get_surface_count()
+	if surfaces > 1:
+		node.set_surface_override_material(0, material)
+	# a steel wheel is all painted
+	node.set_surface_override_material(surfaces - 1, discs[-1][1])
 
 func add_many(group, mesh, places, material):
 	var many = MultiMesh.new()
@@ -703,10 +753,27 @@ func add_engine(group, center, size, material):
 		add_mesh(group, tube_mesh(size.x * 0.95, size.y * 0.07), along(Vector3.RIGHT, center + Vector3(0, size.y * 0.02, side * size.z * 0.44)), make_material(Color("8a5a3c"), 1.0, 0.4))
 	add_many(group, tube_mesh(size.y * 0.62, size.x / count * 0.4), places, material)
 
+# how far the upper part of the track hangs down at every place
+func hang(outline):
+	var top = outline.map(func(p): return p.y).max()
+	var ends = outline.filter(func(p): return p.y > top - 0.02).map(func(p): return p.x)
+	var wheels = tank["parts"].filter(func(part): return part["kind"] == "wheel" and not "drive" in part["name"] and not "guide" in part["name"] and part["center"].z > 0)
+	var room = 0.0
+	if not wheels.is_empty():
+		room = top - (wheels[0]["center"].y + wheels[0]["radius"]) / 1000 - 0.05
+	var rollers = look["rollers"]
+	return func(x):
+		var share = clamp((x - ends.min()) / max(ends.max() - ends.min(), 0.001), 0.0, 1.0)
+		if rollers > 0:
+			# only a bit between the small wheels
+			return 0.018 * abs(sin(PI * share * rollers))
+		return clamp(room, 0.0, 0.13) * sqrt(sin(PI * share)) if room < 0.4 else 0.0
+
 func add_track(belt):
 	var outline = []
 	for p in belt["outline"]:
 		outline.append(Vector3(p[0], p[1] + 25, belt["z"]) / 1000)
+	var sag = hang(outline)
 	var link = 0.15
 	var places = []
 	# walk around the outline and put down a link every 15 cm
@@ -720,12 +787,15 @@ func add_track(belt):
 		var way = (b - a) / length
 		var spin = Basis(way, Vector3(0, 0, 1).cross(way), Vector3(0, 0, 1))
 		while left < length:
-			places.append(Transform3D(spin, a + way * left))
+			var p = a + way * left
+			if way.x < -0.9:
+				p.y -= sag.call(p.x)
+			places.append(Transform3D(spin, p))
 			left += link
 		left -= length
 	var material = make_material(KIND_COLORS["track"])
 	material.set_meta("side", belt["z"])
-	var node = add_many(groups["outside"], box_mesh(Vector3(link * 0.86, 0.05, belt["width"] / 1000)), places, material)
+	var node = add_many(groups["outside"], Shapes.link(link, belt["width"] / 1000, look["barrel"] == "sleeve"), places, material)
 	tracks.append({"links": node.multimesh, "places": places, "z": belt["z"]})
 	# colour it together with the invisible track parts
 	for i in range(tank["parts"].size()):
@@ -738,13 +808,21 @@ func add_gun_extras(gun):
 	var d = gun["calibre"] / 1000
 	var start = Vector3(gun["x"], gun["y"], gun["z"]) / 1000
 	var length = gun["length"] / 1000
-	var place = func(share): return along(Vector3.RIGHT, start + Vector3(length * share, 0, 0))
+	var group = parent_for("gun", gun)
+	var end = along(Vector3(sign(length), 0, 0), start + Vector3(length, 0, 0))
 	if gun["brake"]:
-		add_mesh(parent_for("gun", gun), tube_mesh(d * 2.8, d * 1.25), place.call(1.0), material)
+		var node = add_mesh(group, Shapes.muzzle(look["muzzle"], d), end, material)
+		material.vertex_color_use_as_albedo = false
+		node.material_override = material
 	# the opening at the end
-	add_mesh(parent_for("gun", gun), tube_mesh(0.02, d * 0.5), place.call(1.0 + d * (1.4 if gun["brake"] else 0.0) / length), make_material(Color("0b0c0d")))
+	add_mesh(group, tube_mesh(0.012, d * 0.5), end.translated_local(Vector3(0, d * 1.42 if gun["brake"] else 0.0, 0)), make_material(Color("0b0c0d")))
 	if gun["evacuator"]:
-		add_mesh(parent_for("gun", gun), tube_mesh(d * 5, d * 1.3), place.call(gun["evacuator"]), material)
+		# keeps the smoke out of the turret
+		var all = Shapes.new()
+		var long = d * 5
+		all.add(Shapes.turned([[d * 0.9, -long * 0.62], [d * 1.35, -long * 0.45], [d * 1.35, long * 0.45], [d * 0.9, long * 0.62]], 20), Transform3D.IDENTITY, Color.WHITE)
+		var share = min(gun["evacuator"], 1 - long * 0.62 / abs(length))
+		add_mesh(group, all.commit(), along(Vector3(sign(length), 0, 0), start + Vector3(length * share, 0, 0)), material)
 
 static func organ_color(shape):
 	if shape["bone"]:
@@ -824,6 +902,7 @@ func show_shot(new_result):
 	stop_shot()
 	result = new_result
 	time = 0.0
+	follow = true
 	playing = true
 	show_damage()
 	set_process(true)
@@ -884,6 +963,7 @@ func show_damage():
 	armour_material.set_shader_parameter("hole_places", PackedVector4Array(places.map(func(p): return p if p != null else Vector4.ZERO)))
 	armour_material.set_shader_parameter("hole_ways", PackedVector4Array(ways.map(func(p): return p if p != null else Vector4.ZERO)))
 	armour_material.set_shader_parameter("hole_heats", PackedFloat32Array(heats.map(func(p): return p if p != null else 0.0)))
+	show_window()
 	burned = burned_now()
 	armour_material.set_shader_parameter("burned", burned)
 	ground_material.set_shader_parameter("burned", burned)
@@ -893,6 +973,38 @@ func show_damage():
 		lifted[group].transform = place
 	for track in tracks:
 		drop_links(track)
+
+# open the armour between the camera and the shot
+func show_window():
+	var size = window_size()
+	armour_material.set_shader_parameter("window", size)
+	if size > 0:
+		var path = result["path"]
+		var way = (path[0][1] - path[0][0]).normalized()
+		var from = path[0][1]
+		var long = 900.0
+		if path.size() > 1:
+			long = clamp((path[1][1] - from).dot(way), 500.0, 1900.0)
+		armour_material.set_shader_parameter("window_from", from / 1000)
+		armour_material.set_shader_parameter("window_to", (from + way * long) / 1000)
+		armour_material.set_shader_parameter("eye", camera.position)
+	if not close_up:
+		for group in groups:
+			groups[group].visible = shown.get(group, true) and is_seen(group) and (group != "armour" or solid or opacity > 0.01)
+	# a wheel in front of the opening would hide everything
+	for row in wheel_nodes:
+		row[0].visible = size <= 0 or not hides_window(row[1])
+
+func hides_window(place):
+	var path = result["path"][0]
+	var way = (path[1] - path[0]).normalized()
+	var look_way = (place - camera.position).normalized()
+	for far in [0.2, 0.6, 1.0]:
+		var inside = path[1] / 1000 + way * far
+		var along_look = (inside - camera.position).dot(look_way)
+		if (camera.position + look_way * along_look).distance_to(inside) < WINDOW and camera.position.distance_to(place) < along_look:
+			return true
+	return false
 
 # all holes that are there at this moment, the newest last: [hole, how hot it is]
 static func open_holes(_tank, result, state, time):
@@ -987,7 +1099,8 @@ func color_everything():
 		if solid and tank["parts"][i]["kind"] == "electronics" and tank["parts"][i]["outside"]:
 			# sights are painted too, they are only green in the X-ray picture
 			color = get_paint(tank).darkened(0.45)
-		material.albedo_color = color.darkened(max(0.6 * broken, 0.88 * burned)) if solid else hit_color(color, broken)
+		# and so is everything behind the opening in the armour
+		material.albedo_color = color.darkened(max(0.6 * broken, 0.88 * burned)) if solid and tank["parts"][i]["outside"] else hit_color(color, broken)
 		material.albedo_color.a = alpha
 	for row in discs:
 		var alpha = row[1].albedo_color.a
@@ -1015,26 +1128,31 @@ func add_strip(tool, a, b, width, color):
 func draw_lines():
 	var tool = SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var thin = distance * 0.0018
-	lines.material_override.no_depth_test = not solid or result == null
+	var thin = seen_distance * 0.0018
+	var inside_seen = not solid or window_size() > 0
+	show_sign()
 	if result != null and not result["path"].is_empty():
 		var path = result["path"]
 		var a = path[0][0] / 1000
 		var b = path[0][1] / 1000
 		var share = clamp(time / FLY_END, 0.0, 1.0)
 		if solid:
-			# only the shell with a short trail, the rest happens inside
+			# only the shell with a short trail
 			if share < 1:
 				add_strip(tool, a.lerp(b, max(0.0, share - 0.35)), a.lerp(b, share), thin * 3, Color("ffd27a"))
 		else:
 			add_strip(tool, a, a.lerp(b, share), thin * 3, Color("ffd27a"))
-		if time > FLY_END and not solid:
+		if time > FLY_END and inside_seen:
 			var inside = clamp((time - FLY_END) / (INSIDE_END - FLY_END), 0.0, 1.0)
 			var fragments = result["fragments"]
+			# not so bright after a while, or they hide what they hit
+			var color = Color(Color("ff9b4a"), 1 - 0.55 * smoothstep(INSIDE_END, INSIDE_END + 1.2, time))
 			for f in fragments:
-				add_strip(tool, f[0] / 1000, (f[0] / 1000).lerp(f[1] / 1000, inside), thin, Color("ff9b4a"))
+				add_strip(tool, f[0] / 1000, (f[0] / 1000).lerp(f[1] / 1000, inside), thin, color)
 			if path.size() > 1:
 				add_strip(tool, path[1][0] / 1000, (path[1][0] / 1000).lerp(path[1][1] / 1000, inside), thin * 3, Color("fff0c0"))
+		if time > FLY_END and not (result["exploded"] and time > INSIDE_END):
+			draw_hit(tool, b, (b - a).normalized(), thin)
 	elif aim_start != null:
 		var place = aim_point(tank, aim_start, aim_direction) / 1000
 		add_strip(tool, place - aim_direction * 1.6, place, thin * 2, Look.ACCENT)
@@ -1042,6 +1160,51 @@ func draw_lines():
 			var arm = thin * 9
 			add_strip(tool, place - turned * arm, place + turned * arm, thin * 1.5, Color.WHITE)
 	lines.mesh = tool.commit()
+
+# a ring around the hit, and the way of a shell that bounces off
+func draw_hit(tool, place, way, thin):
+	var since = time - FLY_END
+	var color = sign_color(result)
+	# it starts big, so you see where to look
+	var radius = lerp(0.75, 0.17, smoothstep(0.0, 0.35, since))
+	var last = null
+	for i in range(37):
+		var angle = TAU * i / 36
+		var p = place + (camera.transform.basis.x * cos(angle) + camera.transform.basis.y * sin(angle)) * radius
+		if last != null:
+			add_strip(tool, last, p, thin * 1.6, Color(color, 0.9))
+		last = p
+	if result["ricochet"] and not result["perforated"]:
+		var n = null
+		for plate in tank["plates"]:
+			if plate["name"] == result["plate"] and abs(plate["normal"].dot(place * 1000 - plate["points"][0])) < 5:
+				n = plate["normal"]
+		if n != null:
+			var off = (way - n * way.dot(n) * 1.7).normalized()
+			var far = smoothstep(0.0, 0.7, since) * 3.5
+			add_strip(tool, place + off * max(0.0, far - 1.6), place + off * far, thin * 2.5, Color("ffd27a"))
+
+static func sign_color(result):
+	return Look.ACCENT if opens(result) else Look.STOPPED
+
+static func sign_words(result):
+	if result["missed"]:
+		return "Only hit something outside"
+	if result["perforated"]:
+		return "Went through"
+	if result["spalled"]:
+		return "Broke pieces off inside"
+	if result["burst"] != null:
+		return "Exploded outside"
+	return "Bounced off" if result["ricochet"] else "Stopped"
+
+func show_sign():
+	sign_text.visible = result != null and not result["path"].is_empty() and time > FLY_END + 0.15 and not close_up and not result["exploded"]
+	if sign_text.visible:
+		sign_text.text = sign_words(result)
+		sign_text.modulate = sign_color(result).lightened(0.25)
+		# always above the ring
+		sign_text.position = result["path"][0][1] / 1000 + camera.transform.basis.y * (0.26 + seen_distance * 0.03)
 
 # the first thing on the way
 static func aim_point(tank, start, direction):

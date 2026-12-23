@@ -3,6 +3,8 @@
 extends "res://ui/view.gd"
 
 const TankView = preload("res://ui/tank_view.gd")
+const Details = preload("res://ui/tank_details.gd")
+const Looks = preload("res://ui/tank_looks.gd")
 
 # where the shot starts and its direction, in mm
 signal aimed(start, direction)
@@ -18,6 +20,10 @@ var box = Rect2()
 var shown = {}
 
 var tank = null
+var look = null
+# the small things on the armour, and the tank they belong to
+var details = []
+var details_of = null
 var result = null
 # what was already broken before the player fires, see tank_state() in damage.gd
 var state = null
@@ -155,12 +161,24 @@ func make_shapes():
 	if tank == null:
 		return
 	turret_box = AABB()
+	look = Looks.get_look(tank)
 	for plate in tank["plates"]:
+		if plate["name"] == "Gun shield" and Details.shield_hidden(look) and not tank["parts"].is_empty():
+			# drawn with the details
+			continue
 		add_plate(plate)
 		mark_turret(plate)
 		if plate["where"] == "turret":
 			for p in plate["points"]:
 				turret_box = AABB(p, Vector3.ZERO) if turret_box == AABB() else turret_box.expand(p)
+	add_camo()
+	if details_of != tank:
+		# the same from every side
+		details_of = tank
+		details = Details.make(tank)
+	for shape in details:
+		add_detail(shape)
+		mark_turret(shape)
 	for i in range(tank["parts"].size()):
 		add_part(i)
 		mark_turret(tank["parts"][i])
@@ -253,6 +271,128 @@ func add_cut(plate, color):
 	var inward = -n.normalized() * min(plate["mm"] / n.length(), plate["mm"] * 2)
 	add_shape("armour", IN_FRONT, 0, [line[0], line[1], line[1] + inward, line[0] + inward], color, {"plate": "edge", "cut": true})
 
+# the corners of the simple shapes in tank_details.gd
+static func simple_corners(name):
+	if name == "box":
+		var all = []
+		for x in [-0.5, 0.5]:
+			for y in [-0.5, 0.5]:
+				for z in [-0.5, 0.5]:
+					all.append(Vector3(x, y, z))
+		return all
+	var rings = [[-0.85, 0.5], [0.0, 1.0], [0.85, 0.5]]
+	if name.begins_with("tube"):
+		rings = [[-0.5, 1.0], [0.5, float(name.split(":")[1])]]
+	var all = []
+	for ring in rings:
+		for i in range(10):
+			all.append(Vector3(cos(TAU * i / 10) * ring[1], ring[0], sin(TAU * i / 10) * ring[1]))
+	return all
+
+static var made_corners = {}
+
+func add_detail(shape):
+	var points
+	if shape.has("mesh"):
+		var name = shape["mesh"]
+		if name == "rivet":
+			# too small for this picture
+			return
+		if not made_corners.has(name):
+			made_corners[name] = PackedVector3Array(simple_corners(name))
+		points = shape["place"] * made_corners[name]
+	else:
+		points = shape["points"] + Transform3D(Basis.IDENTITY, shape["thick"]) * shape["points"]
+	var depth = -INF
+	var flat_points = PackedVector2Array()
+	for p in points:
+		depth = max(depth, p.dot(back))
+		flat_points.append(flat(p))
+	if shape.has("points") and shape["points"].size() == 10:
+		# only the star is not convex
+		flat_points = flat_points.slice(0, 10)
+	else:
+		flat_points = Geometry2D.convex_hull(flat_points).slice(0, -1)
+	if flat_points.size() < 3:
+		return
+	var area = Rect2(flat_points[0], Vector2.ZERO)
+	for p in flat_points:
+		area = area.expand(p)
+	if max(area.size.x, area.size.y) < 45 or area.size.x * area.size.y < 700:
+		return
+	if shape.has("points"):
+		# sheets seen from the edge are almost a line
+		var size = 0.0
+		for i in range(flat_points.size()):
+			size += flat_points[i - 1].cross(flat_points[i]) / 2
+		if abs(size) < 700:
+			return
+	var color = Color(shape["color"], 1.0)
+	if shape["color"].a > 0.5:
+		var paint = TankView.get_paint(tank)
+		color = Color(paint.r * color.r, paint.g * color.g, paint.b * color.b)
+	add_shape("armour", IN_FRONT if depth > -1 else BEHIND, depth, flat_points, color, {"plate": "face"})
+
+# spots of other colours on all plates that can be seen
+func add_camo():
+	if look["camo"] == null or tank["parts"].is_empty():
+		return
+	var kind = look["camo"][0]
+	var big = look["camo"][3] * 460
+	var paint = TankView.get_paint(tank)
+	var plates = shapes.filter(func(shape): return shape.get("plate") == "face")
+	if plates.is_empty():
+		return
+	var area = Rect2(plates[0]["points"][0], Vector2.ZERO)
+	for shape in plates:
+		for p in shape["points"]:
+			area = area.expand(p)
+	var random = RandomNumberGenerator.new()
+	random.seed = 7
+	var number = 0
+	var x = area.position.x - big
+	while x < area.end.x + big:
+		var y = area.position.y - (big if kind != "stripes" else 0.0)
+		while y < area.end.y + big:
+			number += 1
+			var center = Vector2(x + random.randf_range(-0.4, 0.4) * big, y + random.randf_range(-0.4, 0.4) * big)
+			var points = []
+			if kind == "stripes":
+				# brush strokes across the tank
+				points = [Vector2(x, area.position.y - 50), Vector2(x + big * 0.7, area.position.y - 50), Vector2(x + big * 0.1, area.end.y + 50), Vector2(x - big * 0.6, area.end.y + 50)]
+				y = area.end.y + big * 2
+			else:
+				var count = {"angles": 4, "pixels": 4}.get(kind, 9)
+				var start = {"angles": random.randf() * TAU, "pixels": PI / 4}.get(kind, 0.0)
+				for i in range(count):
+					var far = big * random.randf_range(0.42, 0.75) if kind != "pixels" else big * 0.55
+					points.append(center + Vector2.from_angle(start + TAU * i / count) * far * Vector2(1.25, 0.85))
+			y += big * 1.35
+			var color = look["camo"][1 + number % 2]
+			for shape in plates:
+				# as light or dark as the plate
+				var shade = shape["color"].g / paint.g
+				for piece in Geometry2D.intersect_polygons(shape["points"], PackedVector2Array(points)):
+					piece = clean(piece)
+					if piece.is_empty():
+						continue
+					add_shape(shape["group"], shape["layer"], shape["depth"], piece, Color(color.r * shade, color.g * shade, color.b * shade), {"plate": "camo", "turret": shape["turret"]})
+		x += big * (1.35 if kind != "stripes" else 1.9)
+
+# without corners that are almost at the same place, or empty when there is nothing left to draw
+static func clean(points):
+	var good = PackedVector2Array()
+	for p in points:
+		if good.is_empty() or good[-1].distance_to(p) > 15:
+			good.append(p.round())
+	while good.size() > 1 and good[0].distance_to(good[-1]) <= 15:
+		good.resize(good.size() - 1)
+	var area = 0.0
+	for i in range(good.size()):
+		area += good[i - 1].cross(good[i]) / 2
+	# thin slivers can't be drawn when they are small
+	return good if good.size() > 2 and abs(area) > 4000 else PackedVector2Array()
+
 func corners(rect):
 	return [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
 
@@ -286,7 +426,16 @@ func add_part(number):
 		add_shape(group, layer, depth, circle(flat(center), part["radius"]), color, more)
 		if kind == "wheel":
 			# a hub, so it looks more like a wheel
-			add_shape(group, layer, depth + 1, circle(flat(center), part["radius"] / 2.8, 10), TankView.get_paint(tank).darkened(0.1), more)
+			var paint = TankView.get_paint(tank)
+			var r = part["radius"]
+			add_shape(group, layer, depth + 1, circle(flat(center), r * (0.95 if look["wheel"] == "steel" else 0.78)), paint.darkened(0.12), more)
+			if look["wheel"] in ["spokes", "holes", "steel"] or "guide" in part["name"]:
+				# openings between the spokes
+				for i in range(6):
+					add_shape(group, layer, depth + 2, circle(flat(center) + Vector2.from_angle(TAU * i / 6) * r * 0.52, r * 0.13, 7), paint.darkened(0.6), more)
+			else:
+				add_shape(group, layer, depth + 2, circle(flat(center), r * 0.6), paint.darkened(0.3), more)
+			add_shape(group, layer, depth + 3, circle(flat(center), r / 3.4, 10), paint, more)
 		return
 	add_shape(group, layer, depth, flat_box(center, part["size"]), color, more)
 	var half = flat(part["size"]).abs() / 2
@@ -481,7 +630,7 @@ func shape_color(shape):
 	var color = shape["color"]
 	var opacity = 1.0 if solid else self.opacity
 	if shape.has("plate"):
-		color.a = {"edge": min(opacity * 3.2, 1.0), "face": opacity, "far": min(opacity * 3.2, 1.0)}[shape["plate"]]
+		color.a = {"edge": min(opacity * 3.2, 1.0), "face": opacity, "far": min(opacity * 3.2, 1.0), "camo": opacity}[shape["plate"]]
 	elif shape.has("person"):
 		if shape["organ"] < 0:
 			return Color(TankView.STATE_COLORS[now["crew"][shape["person"]] if now != null else 0], 0.5)
