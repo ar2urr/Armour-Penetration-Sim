@@ -1,0 +1,118 @@
+# the screen where the drawn shell is fired at the drawn armour
+extends "res://ui/base_screen.gd"
+
+const FireView = preload("res://ui/fire_view.gd")
+const Flight = preload("res://solver/flight.gd")
+const Results = preload("res://ui/results.gd")
+const Shapes = preload("res://solver/shapes.gd")
+const Simulator = preload("res://solver/simulator.gd")
+
+# the drawings come from these two screens
+var shell_screen
+var armour_screen
+
+var shot = {"range_m": 500.0, "side_deg": 0.0, "aim_y": 0.0, "up_deg": 0.0}
+var last_armour = null
+var rng = RandomNumberGenerator.new()
+var ammo = null
+var layers = []
+
+var view
+var results
+var fire_button
+var aim_number
+var layer_label
+var shell_label
+
+func _ready():
+	add_theme_stylebox_override("panel", Look.box(Look.BACKGROUND, 12, 0))
+	rng.randomize()
+	var columns = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 12)
+	add_child(columns)
+	var list = make_side_panel(columns, "Fire", 325)
+	add_number(list, "Distance", shot, "range_m", 0, 4000, 50, "m")
+	aim_number = add_number(list, "Aim height", shot, "aim_y", -5000, 5000, 1, "mm", "You can also click in the picture")
+	add_number(list, "Shot angle", shot, "up_deg", -60, 60, 1, "°", "Below 0 is from above, like a shot from a plane or a hill")
+	add_number(list, "Turned by", shot, "side_deg", 0, 85, 1, "°", "How far the target is turned sideways")
+	fire_button = add_button(list, "Fire", fire)
+	fire_button.custom_minimum_size.y = 52
+	fire_button.add_theme_font_size_override("font_size", 20)
+	for state in ["normal", "hover", "pressed"]:
+		fire_button.add_theme_stylebox_override(state, Look.box(Look.ACCENT if state == "normal" else Look.ACCENT.lightened(0.2), 8))
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		fire_button.add_theme_color_override(state, Look.BACKGROUND)
+	list.add_child(HSeparator.new())
+	shell_label = add_text(list, Look.TEXT)
+	add_label(list, "On the way through", Look.MUTED, 13)
+	layer_label = add_text(list, Look.TEXT)
+
+	var middle = VBoxContainer.new()
+	middle.size_flags_horizontal = SIZE_EXPAND_FILL
+	middle.add_theme_constant_override("separation", 12)
+	columns.add_child(middle)
+	view = FireView.new()
+	view.size_flags_vertical = SIZE_EXPAND_FILL
+	view.aimed.connect(func(height): aim_number.value = round(height))
+	middle.add_child(view)
+	results = Results.new()
+	results.custom_minimum_size.y = 250
+	middle.add_child(results)
+
+func set_fast(on):
+	view.set_fast(on)
+	results.fast = on
+
+# called after every change, and when the screen is opened
+func design_changed():
+	results.stop()
+	var shell = shell_screen.drawing
+	var armour = armour_screen.drawing
+	if not is_same(armour, last_armour):
+		# new armour, so aim at a good place
+		last_armour = armour
+		shot["aim_y"] = armour.get("aim_y", 0.0)
+		aim_number.set_value_no_signal(shot["aim_y"])
+	var info = Shapes.inspect_shell(shell)
+	var fall = 0.0
+	ammo = null
+	shell_label.text = "\n".join(info["problems"])
+	if info["problems"].is_empty():
+		ammo = Shapes.drawn_ammo(shell, info)
+		var hit = Flight.impact_at(ammo["muzzle_velocity"], shot["range_m"], ammo["calibre_mm"], ammo["mass_kg"],
+				ammo["form_factor"], ammo["drag_table"])
+		fall = hit["fall_angle_deg"]
+		shell_label.text = "Shell: %s, %.1f kg\nHits with %d m/s" % [shell_screen.KIND_NAMES[info["kind"]], info["mass_kg"], hit["velocity"]]
+	# start at the front of the armour
+	var front = 0.0
+	if not armour["parts"].is_empty():
+		front = INF
+		for part in armour["parts"]:
+			front = min(front, Shapes.smallest(part["points"], 0))
+	var up = shot["up_deg"] - fall
+	layers = Shapes.drawn_layers(armour, [front, shot["aim_y"]], up, shot["side_deg"])
+	var direction = Shapes.shot_direction(up, shot["side_deg"])[0]
+	view.show_scene(shell, info, armour, layers, Vector2(front, shot["aim_y"]), Vector2(direction[0], direction[1]))
+	var lines = []
+	for i in range(layers.size()):
+		var layer = layers[i]
+		lines.append("%d. %s: %d mm thick, hit at %d°, %d mm to go through" % [i + 1, Look.nice_name(layer["material"]),
+				round(layer["thickness_mm"]), round(layer["angle"]), round(layer["thickness_mm"] / layer["cos"])])
+	layer_label.text = "\n".join(lines) if not lines.is_empty() else "Nothing, the shot misses"
+	fire_button.disabled = ammo == null or layers.is_empty()
+	results.show_message("Press Fire to test it")
+	if ammo == null:
+		results.show_message("Fix the shell first")
+	elif layers.is_empty():
+		results.show_message("The shot misses, choose another place to hit")
+
+func fire():
+	# keep the same shell and armour until all the shots are done
+	var this_ammo = ammo
+	var these_layers = layers
+	var shoot = func():
+		return Simulator.simulate(this_ammo, these_layers, shot["range_m"], 0.0, 0.0, rng)
+	var result = shoot.call()
+	view.show_shot(result)
+	results.show_result(result, view.info["kind"], these_layers)
+	results.count_chance(shoot)
