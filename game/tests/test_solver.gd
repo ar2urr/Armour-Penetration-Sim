@@ -4,10 +4,12 @@ extends SceneTree
 
 const Aftermath = preload("res://solver/aftermath.gd")
 const ApLimit = preload("res://solver/ap_limit.gd")
+const Damage = preload("res://solver/damage.gd")
 const Designer = preload("res://solver/designer.gd")
 const Flight = preload("res://solver/flight.gd")
 const Heat = preload("res://solver/heat.gd")
 const LongRod = preload("res://solver/long_rod.gd")
+const Rays = preload("res://solver/rays.gd")
 const Ricochet = preload("res://solver/ricochet.gd")
 const RodErosion = preload("res://solver/rod_erosion.gd")
 const Shapes = preload("res://solver/shapes.gd")
@@ -141,6 +143,43 @@ func check_shots(answers):
 		check("shot " + str(i), result, a["result"])
 		check("shot " + str(i) + " random numbers used", rng.used, float(a["numbers"].size()))
 
+func vector(p):
+	return Vector3(p[0], p[1], p[2])
+
+# vectors in godot have fewer digits than the numbers in python, so these can be a little different
+func check_near(text, got, expected):
+	checks += 1
+	if got.distance_to(vector(expected)) > 0.5:
+		fail("%s: got %s, python has %s" % [text, got, expected])
+
+func check_tanks(answers):
+	for i in range(answers.size()):
+		var a = answers[i]
+		var tank = Rays.load_tank(a["tank"])
+		var rng = PlaybackRng.new()
+		rng.numbers = a["numbers"]
+		var result = Damage.shoot_tank(a["ammo"], tank, vector(a["o"]), vector(a["d"]), 200, rng)
+		var expected = a["result"]
+		var text = "tank shot %d (%s)" % [i, a["tank"]]
+		check(text + " verdict", Damage.verdict(tank, result), a["verdict"])
+		check(text + " random numbers used", rng.used, float(a["numbers"].size()))
+		for key in ["missed", "perforated", "ricochet", "shattered", "plate", "exploded", "ammo_burned", "fire", "fire_out",
+				"can_move", "can_fire", "parts", "crew"]:
+			check(text + " " + key, result[key], expected[key])
+		for key in ["worth_mm", "angle", "impact_velocity"]:
+			checks += 1
+			if abs(result[key] - expected[key]) > 0.01 * max(1.0, expected[key]):
+				fail("%s %s: got %s, python has %s" % [text, key, result[key], expected[key]])
+		for j in range(tank["crew"].size()):
+			var organs = result["hurt"][j].keys()
+			organs.sort()
+			check(text + " organs", organs, expected["hurt"][j])
+		for j in range(expected["path"].size()):
+			for k in range(2):
+				check_near(text + " path", result["path"][j][k], expected["path"][j][k])
+		for j in range(expected["fragments"].size()):
+			check_near(text + " fragment", result["fragments"][j][1], expected["fragments"][j][1])
+
 # the playback doesn't test godot's own random numbers, so compare the chance with the formula
 func check_real_random():
 	var shell = ApLimit.get_shell("M62")
@@ -166,6 +205,7 @@ func _init():
 	check_designs(answers["designs"])
 	check_drawings(answers["drawings"])
 	check_shots(answers["shots"])
+	check_tanks(answers["tanks"])
 	check_real_random()
 	print("%d checks, %d errors" % [checks, errors])
 	quit(1 if errors > 0 else 0)

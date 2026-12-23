@@ -7,13 +7,14 @@ from pathlib import Path
 from armoursim import (
     get_shell, make_ammo, make_jet, make_layer, make_plate, make_rod, make_special, make_warhead, materials, simulate,
 )
-from armoursim import designer, shapes
+from armoursim import damage, designer, shapes
 from armoursim.ap_limit import extrapolated, model, penetration, penetration_interval, perforation_probability, shatter_probability, v50
 from armoursim.flight import impact_at, impact_obliquity
 from armoursim.full_calibre import ricochet_probability
 from armoursim.heat import BRL_PRECISION, heat_penetration
 from armoursim.long_rod import min_velocity, perforation_limit, working_length
 from armoursim.rod_erosion import erode
+from armoursim.tanks import build_tank, tanks_file
 
 answers_path = Path(__file__).resolve().parents[2] / "game/tests/python_answers.json"
 
@@ -109,6 +110,70 @@ def drawing_answers():
                               "numbers": rng.numbers, "result": result})
     return {"shells": shells, "shots": shots}
 
+# plays the same numbers again
+class PlaybackRng(RecordingRng):
+    def __init__(self, numbers):
+        self.left = list(numbers)
+
+    def random(self, *_):
+        return self.left.pop(0) if self.left else 0.0
+
+    gauss = random
+    uniform = random
+
+def what_was_hit(result):
+    return [result["parts"], [sorted(hurt) for hurt in result["hurt"]], result["perforated"]]
+
+# the file only keeps 10 digits of every number
+def shorter(answers):
+    return json.loads(json.dumps(answers), parse_float=lambda x: float(f"{float(x):.10g}"))
+
+# would the result change if the shot was moved by a tiny bit, or just because of the digits that are not saved
+def is_close_call(ammo, tank, o, d, numbers, result):
+    ammo, o, d, numbers = shorter([ammo, o, d, numbers])
+    for shift in [[0.0, 0.0, 0.0], [0.02, 0.01, -0.02], [-0.02, 0.02, 0.01], [0.01, -0.02, 0.02], [-0.01, -0.02, -0.02]]:
+        try:
+            other = damage.shoot_tank(ammo, tank, damage.add(o, shift), d, 200, PlaybackRng(numbers))
+        except ValueError:
+            # it went another way, so the saved numbers don't fit any more
+            return True
+        if what_was_hit(other) != what_was_hit(result):
+            return True
+    return False
+
+# shots at the crew of some tanks from everywhere, with every shell
+def tank_answers():
+    answers = []
+    rng = random.Random(8)
+    names = ["mark_iv", "renault_ft", "a7v", "stug3", "tiger1", "t34", "m3_lee", "t55", "strv103", "t72", "m1a2", "merkava4", "t14"]
+    built = {name: build_tank(name) for name in names}
+    shots = [[names[i % len(names)], design, False] for i, design in enumerate(tanks_file["shells"] * 2)]
+    # and at armour made of layers, from the front
+    built.update({name: build_tank(name) for name in ["t64", "t80"]})
+    modern = [design for design in tanks_file["shells"] if design["type"] in ["rod", "heat"] or design["calibre_mm"] > 85]
+    shots += [[name, design, True] for name in ["t64", "t72", "t80"] for design in modern]
+    for i, (name, design, front) in enumerate(shots):
+        tank = built[name]
+        ammo = designer.design_ammo(designer.full_design(design))
+        target = rng.choice(tank["crew"])["center"]
+        d = damage.normalized([rng.gauss(0, 1), rng.gauss(0, 0.2), rng.gauss(0, 1)])
+        if front:
+            points = [p for p in tank["plates"] if p["layers"]][0]["points"]
+            target = [sum(p[j] for p in points) / len(points) + 7 for j in range(3)]
+            d = damage.normalized([-1, rng.uniform(-0.1, 0), rng.uniform(-0.3, 0.3)])
+        o = [round(v, 1) for v in damage.add(target, d, -9000)]
+        shot_rng = RecordingRng(i)
+        result = damage.shoot_tank(ammo, tank, o, d, 200, shot_rng)
+        # godot rounds differently, so these can't be compared
+        if is_close_call(ammo, tank, o, d, shot_rng.numbers, result):
+            continue
+        result["hurt"] = [sorted(hurt) for hurt in result["hurt"]]
+        # the lines are only for the picture, a few are enough to compare
+        result["fragments"] = result["fragments"][:5]
+        answers.append({"tank": name, "ammo": ammo, "o": o, "d": d, "numbers": shot_rng.numbers, "result": result,
+                        "verdict": damage.verdict(tank, {**result, "hurt": []})})
+    return answers
+
 def shot_answers():
     ammo_list = [
         make_ammo(792, 76.2, 7.0, get_shell("M62")),
@@ -153,11 +218,11 @@ def shot_answers():
 if __name__ == "__main__":
     shots = shot_answers()
     answers = {"shells": shell_answers(), "functions": function_answers(),
-               "designs": design_answers(), "drawings": drawing_answers(), "shots": shots}
+               "designs": design_answers(), "drawings": drawing_answers(), "shots": shots, "tanks": tank_answers()}
     # 10 digits is enough and makes the file a lot smaller
-    answers = json.loads(json.dumps(answers), parse_float=lambda x: float(f"{float(x):.10g}"))
+    answers = shorter(answers)
     with open(answers_path, "w") as f:
         json.dump(answers, f, separators=(",", ":"))
         f.write("\n")
     through = sum(s["result"]["perforated"] for s in shots)
-    print(f"saved {len(answers['shells'])} shell answers and {len(shots)} shots ({through} got through)")
+    print(f"saved {len(answers['shells'])} shell answers, {len(shots)} shots ({through} got through) and {len(answers['tanks'])} shots at tanks")
