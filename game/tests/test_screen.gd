@@ -50,6 +50,7 @@ func run():
 			var result = screen.Simulator.simulate(ammo, screen.Designer.design_layers(screen.armour), 500, screen.armour["slope_deg"])
 			screen.results.show_result(result, screen.shell["type"], screen.armour["layers"])
 			screen.drawing.show_shot(result)
+			check("made of grains", screen.drawing.shot.count > 100 and screen.drawing.shot.layers_hit.size() == screen.armour["layers"].size())
 			for time in [0.1, 0.5, 1.0, 1.6]:
 				screen.drawing.time = time
 				screen.drawing.redraw()

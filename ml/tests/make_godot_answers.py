@@ -14,6 +14,7 @@ from armoursim.full_calibre import ricochet_probability
 from armoursim.heat import BRL_PRECISION, heat_penetration
 from armoursim.long_rod import min_velocity, perforation_limit, working_length
 from armoursim.rod_erosion import erode
+from armoursim.make_game_rounds import read_rounds
 from armoursim.tanks import build_tank, tanks_file
 
 answers_path = Path(__file__).resolve().parents[2] / "game/tests/python_answers.json"
@@ -129,11 +130,11 @@ def shorter(answers):
     return json.loads(json.dumps(answers), parse_float=lambda x: float(f"{float(x):.10g}"))
 
 # would the result change if the shot was moved by a tiny bit, or just because of the digits that are not saved
-def is_close_call(ammo, tank, o, d, numbers, result):
+def is_close_call(ammo, tank, o, d, numbers, result, before=None):
     ammo, o, d, numbers = shorter([ammo, o, d, numbers])
     for shift in [[0.0, 0.0, 0.0], [0.02, 0.01, -0.02], [-0.02, 0.02, 0.01], [0.01, -0.02, 0.02], [-0.01, -0.02, -0.02]]:
         try:
-            other = damage.shoot_tank(ammo, tank, damage.add(o, shift), d, 200, PlaybackRng(numbers))
+            other = damage.shoot_tank(ammo, tank, damage.add(o, shift), d, 200, PlaybackRng(numbers), before)
         except ValueError:
             # it went another way, so the saved numbers don't fit any more
             return True
@@ -172,6 +173,63 @@ def tank_answers():
         result["fragments"] = result["fragments"][:5]
         answers.append({"tank": name, "ammo": ammo, "o": o, "d": d, "numbers": shot_rng.numbers, "result": result,
                         "verdict": damage.verdict(tank, {**result, "hurt": []})})
+    return answers + second_answers(built)
+
+# the real rounds, to check that godot makes the same ammo out of them
+def round_answers():
+    answers = []
+    for shell in read_rounds():
+        ammo = designer.design_ammo(designer.full_design(shell))
+        answers.append({"name": shell["name"], "ammo": ammo, "steel": designer.steel_penetration(ammo, 1000)})
+    return answers
+
+# shots with everything that explodes
+def explosive_answers():
+    answers = []
+    rng = random.Random(21)
+    names = ["t34", "tiger1", "renault_ft", "t72", "stug3", "mark_iv", "m3_lee", "t55"]
+    built = {name: build_tank(name) for name in names}
+    rounds = [shell for shell in read_rounds() if "filler_kg" in shell]
+    sensitive = [{**shell, "filler": "petn", "waxed": False} for shell in rounds[:3]]
+    for i, shell in enumerate(rounds * 2 + sensitive):
+        tank = built[names[i % len(names)]]
+        ammo = designer.design_ammo(designer.full_design(shell))
+        d = damage.normalized([rng.gauss(0, 1), rng.gauss(0, 0.2), rng.gauss(0, 1)])
+        o = [round(v, 1) for v in damage.add(rng.choice(tank["crew"])["center"], d, -9000)]
+        shot_rng = RecordingRng(1000 + i)
+        result = damage.shoot_tank(ammo, tank, o, d, 200, shot_rng)
+        if is_close_call(ammo, tank, o, d, shot_rng.numbers, result):
+            continue
+        answers.append({"tank": tank["id"], "ammo": ammo, "o": o, "d": d, "numbers": shot_rng.numbers, "verdict": damage.verdict(tank, result),
+                        "last": result["fragments"][-1] if result["fragments"] else None,
+                        "result": {**result, "hurt": [sorted(hurt) for hurt in result["hurt"]], "fragments": result["fragments"][:5]}})
+    return answers
+
+# more shots at tanks that were already hit, close to the first hole
+def second_answers(built):
+    answers = []
+    rng = random.Random(12)
+    shells = [design for design in tanks_file["shells"] if design["calibre_mm"] > 50]
+    for i in range(45):
+        name = rng.choice(["tiger1", "t34", "t55", "t72", "m1a2", "t64", "stug3"])
+        tank = built[name]
+        ammo = designer.design_ammo(designer.full_design(rng.choice(shells)))
+        d = damage.normalized([rng.gauss(0, 1), rng.gauss(0, 0.2), rng.gauss(0, 1)])
+        o = [round(v, 1) for v in damage.add(rng.choice(tank["crew"])["center"], d, -9000)]
+        before = None
+        for k in range(3):
+            shot_rng = RecordingRng(100 * i + k)
+            result = damage.shoot_tank(ammo, tank, o, d, 200, shot_rng, before)
+            if k > 0 and not is_close_call(ammo, tank, o, d, shot_rng.numbers, result, before):
+                answers.append({"tank": name, "ammo": ammo, "o": o, "d": d, "numbers": shot_rng.numbers,
+                                "before": {**before, "hurt": [sorted(hurt) for hurt in before["hurt"]]},
+                                "result": {**result, "hurt": [sorted(hurt) for hurt in result["hurt"]], "fragments": result["fragments"][:5]},
+                                "verdict": damage.verdict(tank, result)})
+            before = damage.tank_state(result)
+            if result["exploded"]:
+                break
+            # up to about one shell to the side
+            o = [round(v + rng.gauss(0, 25), 1) for v in o]
     return answers
 
 def shot_answers():
@@ -218,7 +276,8 @@ def shot_answers():
 if __name__ == "__main__":
     shots = shot_answers()
     answers = {"shells": shell_answers(), "functions": function_answers(),
-               "designs": design_answers(), "drawings": drawing_answers(), "shots": shots, "tanks": tank_answers()}
+               "designs": design_answers(), "drawings": drawing_answers(), "shots": shots, "tanks": tank_answers(),
+               "rounds": round_answers(), "explosives": explosive_answers()}
     # 10 digits is enough and makes the file a lot smaller
     answers = shorter(answers)
     with open(answers_path, "w") as f:

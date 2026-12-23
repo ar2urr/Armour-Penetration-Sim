@@ -47,6 +47,21 @@ func _ready():
 	fill_menu(kind)
 	open_design(kind, designs[kind].keys()[0])
 
+func help_text():
+	if kind == "shells":
+		return """Draw one half of a shell, the other half is mirrored. The 3D model shows how it looks.
+
+1. Open a ready made shell to start with, or press Clear for empty paper.
+2. Corners draws a part by clicking, Freehand by holding the mouse button, Move changes parts.
+3. Give every part a material. On the right you see what kind of shell it is and what is wrong with it.
+4. Draw armour next, then go to Fire. You can also fire your shell at a tank."""
+	return """Draw plates from the side. The shot comes from the left.
+
+1. Open ready made armour to start with, or press Clear for empty paper.
+2. Corners draws a plate by clicking, Freehand by holding the mouse button, Move changes plates.
+3. Give every plate a material. Space between plates helps against some shells.
+4. Go to Fire to test it with your shell."""
+
 # --- the three parts of the screen ---
 
 func make_left(parent):

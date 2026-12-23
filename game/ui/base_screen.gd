@@ -24,6 +24,24 @@ func set_design(_kind, _design):
 func get_design(_kind):
 	pass
 
+# what the Help button shows
+func help_text():
+	return ""
+
+# F fires on every screen that has a Fire button. Text boxes get their letters first
+func _unhandled_key_input(event):
+	if not is_visible_in_tree() or not event.pressed or event.echo or event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
+		return
+	if press_key(event.keycode):
+		get_viewport().set_input_as_handled()
+
+func press_key(key):
+	var button = get("fire_button")
+	if key == KEY_F and button != null and not button.disabled:
+		button.pressed.emit()
+		return true
+	return false
+
 # fast mode: no 3D and pixels instead of smooth pictures
 func set_fast(_on):
 	pass
@@ -40,7 +58,7 @@ func add_label(parent, text, color = Look.TEXT, font_size = 14):
 
 # label that goes to the next line when the text is too long
 func add_text(parent, color = Look.MUTED):
-	var label = add_label(parent, "", color, 13)
+	var label = add_label(parent, "", color, 14)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
 
@@ -51,6 +69,37 @@ func add_button(parent, text, action, tooltip = ""):
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
+
+# the big orange button
+func add_fire_button(parent, action):
+	var button = add_button(parent, "Fire", action, "Fire the shell (F)")
+	button.custom_minimum_size.y = 50
+	button.add_theme_font_size_override("font_size", 20)
+	for state in ["normal", "hover", "pressed"]:
+		button.add_theme_stylebox_override(state, Look.button_box(Look.ACCENT if state == "normal" else Look.ACCENT.lightened(0.2), 10, 8))
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, Look.BACKGROUND)
+	return button
+
+# buttons next to each other where only one is on, options = [[text, value, tooltip]], returns {value: button}
+func add_switch(parent, options, action, selected):
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	parent.add_child(row)
+	var group = ButtonGroup.new()
+	var buttons = {}
+	for option in options:
+		var button = add_button(row, option[0], func(): action.call(option[1]), option[2])
+		button.toggle_mode = true
+		button.button_group = group
+		button.set_pressed_no_signal(option[1] == selected)
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var color = Look.ACCENT.darkened(0.45) if "pressed" in state else Look.LINE if state == "hover" else Look.FIELD
+			# many buttons have to fit next to each other
+			button.add_theme_stylebox_override(state, Look.button_box(color, 4 if options.size() > 3 else 10))
+		buttons[option[1]] = button
+	return buttons
 
 # a slider and a number box that change target[key]
 func add_number(parent, text, target, key, low, high, step, unit, tooltip = ""):
@@ -118,21 +167,12 @@ func add_slow_buttons(parent, view):
 	var row = HBoxContainer.new()
 	parent.add_child(row)
 	add_label(row, "Slow motion", Look.MUTED).custom_minimum_size.x = 104
-	var group = ButtonGroup.new()
+	var options = []
 	for times in [1, 5, 10, 20, 30]:
-		var button = add_button(row, "Off" if times == 1 else "%dx" % times, func(): view.set_slow(times),
-				"Normal speed" if times == 1 else "%d times slower. After a shot this shows it again." % times)
-		button.toggle_mode = true
-		button.button_group = group
-		button.button_pressed = times == 1
-		button.size_flags_horizontal = SIZE_EXPAND_FILL
-		# five buttons have to fit next to each other
-		for state in ["normal", "hover", "pressed", "hover_pressed"]:
-			var color = Look.ACCENT.darkened(0.45) if "pressed" in state else Look.LINE
-			var box = Look.box(color, 6)
-			box.content_margin_left = 2
-			box.content_margin_right = 2
-			button.add_theme_stylebox_override(state, box)
+		options.append(["Off" if times == 1 else "%dx" % times, times,
+				"Normal speed" if times == 1 else "%d times slower. After a shot this shows it again." % times])
+	var buttons = add_switch(row, options, func(times): view.set_slow(times), 1)
+	buttons[1].get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	return row
 
 func clear(node):

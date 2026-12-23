@@ -4,6 +4,8 @@ extends RefCounted
 
 const Aftermath = preload("res://solver/aftermath.gd")
 const ApLimit = preload("res://solver/ap_limit.gd")
+const Blast = preload("res://solver/blast.gd")
+const Flight = preload("res://solver/flight.gd")
 const Heat = preload("res://solver/heat.gd")
 const Rays = preload("res://solver/rays.gd")
 const Simulator = preload("res://solver/simulator.gd")
@@ -24,6 +26,14 @@ const EXTINGUISHER_CHANCE = 0.7
 # slower fragments don't get through skin (m/s)
 const SKIN_VELOCITY = 65.0
 const MAX_FRAGMENTS = 120
+# a base fuse makes the shell explode this long (s) after the armour, between these distances (mm)
+const FUSE_TIME = 0.003
+const FUSE_NEAREST = 300.0
+const FUSE_FURTHEST = 1500.0
+# armour has to be this thick (in calibres) to start the fuse
+const FUSE_NEEDS = 0.2
+# share of an explosion on the outside that gets in through the hole
+const BLAST_INSIDE = 0.3
 
 # --- fragments ---
 
@@ -143,8 +153,15 @@ static func filled(size, value):
 		list.append(value.duplicate() if value is Dictionary else value)
 	return list
 
-static func new_result(tank):
-	return {
+# what stays broken after a shot. Give it to the next shoot_tank() to fire at the same tank again
+static func tank_state(result):
+	var state = {}
+	for key in ["parts", "hurt", "crew", "exploded", "ammo_burned", "fire", "can_move", "can_fire", "holes", "used", "breaks"]:
+		state[key] = result[key].duplicate(true) if result[key] is Array else result[key]
+	return state
+
+static func new_result(tank, before = null):
+	var result = {
 		"missed": false, "perforated": false, "ricochet": false, "shattered": false, "plate": null, "worth_mm": 0.0,
 		"angle": 0.0, "impact_velocity": 0.0, "shot": null,
 		"parts": filled(tank["parts"].size(), 0.0),  # how broken every part is, 1 is completely
@@ -152,7 +169,60 @@ static func new_result(tank):
 		"crew": filled(tank["crew"].size(), 0),      # 0 fine, 1 wounded, 2 badly wounded, 3 out of action
 		"exploded": false, "ammo_burned": false, "fire": false, "fire_out": false,
 		"can_move": true, "can_fire": true, "path": [], "fragments": [], "warnings": [],
+		# only for the picture: thickness of everything outside along the shot, and how deep the shell got into it,
+		# and half of the width of the hole
+		"armour_mm": 0.0, "depth_mm": 0.0, "hole_mm": 0.0,
+		"holes": [],          # {"plate": number, "place", "way", "radius", "share": how deep, 1 is all the way}
+		"used": [],           # fire extinguishers that are empty
+		"old_hole": false,    # went in where the armour was already open
+		"first_piece": 1000000,  # only for the picture: fragments from this number on are pieces of the exploding shell
+		"burst": null,        # where the explosive went off: {"place", "tnt_kg", "inside"}
+		"spalled": false,     # nothing went through, but pieces broke off the back
+		"pressed": filled(tank["crew"].size(), 0),  # wounds from the pressure alone, same numbers as crew
+		"breaks": [],         # only for the picture: where the tracks were hit, {"part": number, "place"}
+		"before": before,     # so the picture can show the old damage first
 	}
+	if before != null:
+		result.merge(tank_state(before), true)
+	return result
+
+# how much of the shell is over an old hole, 0 to 1
+static func covered(distance, shell, hole):
+	if distance >= shell + hole:
+		return 0.0
+	if distance <= abs(shell - hole):
+		return min(1.0, pow(hole / shell, 2))
+	var a = acos((distance * distance + shell * shell - hole * hole) / (2 * distance * shell))
+	var b = acos((distance * distance + hole * hole - shell * shell) / (2 * distance * hole))
+	return (shell * shell * (a - sin(2 * a) / 2) + hole * hole * (b - sin(2 * b) / 2)) / (PI * shell * shell)
+
+# how much of the armour is left where the shell hits, 1 is all of it
+# note: only the metal that is gone counts, cracks and softer steel around a hole are not included
+static func armour_left(holes, number, place, d, radius):
+	var left = 1.0
+	for hole in holes:
+		if hole["plate"] == number:
+			var away = place - hole["place"]
+			var distance = (away - d * away.dot(d)).length()
+			left = min(left, 1 - covered(distance, radius, hole["radius"]) * hole["share"])
+	return left
+
+# the same plate, but thinner
+static func worn_plate(plate, left):
+	if left > 0.999:
+		return plate
+	var worn = plate.duplicate()
+	worn["mm"] = max(1.0, plate["mm"] * left)
+	worn["layers"] = plate["layers"].map(func(row): return [row[0], max(0.5, row[1] * left)])
+	if plate["composite"]:
+		worn["ke"] = max(1.0, plate["ke"] * left)
+		worn["ce"] = max(1.0, plate["ce"] * left)
+	return worn
+
+# half of the width of the thing that goes through the armour
+static func shell_radius(ammo):
+	var p = ammo["penetrator"]
+	return 5.0 if p["type"] == "heat" else p["diameter_mm"] / 2
 
 # something went through ammo or fuel
 static func set_fire(tank, part, source, result, rng):
@@ -167,6 +237,29 @@ static func set_fire(tank, part, source, result, rng):
 		# fuel outside of the armour burns too, but not inside
 		if rng.randf() < chances[source] and not part["outside"]:
 			result["fire"] = true
+
+# an explosion hurts everyone inside, walls between them are ignored
+static func press_crew(tank, place, tnt_kg, result):
+	for i in range(tank["crew"].size()):
+		result["pressed"][i] = Blast.blast_wound(tnt_kg, place.distance_to(tank["crew"][i]["center"]))
+		result["crew"][i] = max(result["crew"][i], result["pressed"][i])
+
+# an explosion on the outside breaks tracks, wheels and everything else that is close
+static func blast_outside(tank, place, tnt_kg, result):
+	result["burst"] = {"place": place, "tnt_kg": tnt_kg, "inside": false}
+	for i in range(tank["parts"].size()):
+		var part = tank["parts"][i]
+		if not part["outside"] or not Blast.BREAK_REACH.has(part["kind"]):
+			continue
+		# closest place of the box around it
+		var near = place.clamp(part["center"] - part["size"] / 2, part["center"] + part["size"] / 2)
+		var far = place.distance_to(near) / (Blast.BREAK_REACH[part["kind"]] * pow(tnt_kg, 1 / 3.0))
+		if far < 1:
+			if part["kind"] == "track" and result["parts"][i] < 1:
+				result["breaks"].append({"part": i, "place": near})
+			result["parts"][i] = 1.0
+		elif far < 2:
+			result["parts"][i] = min(1.0, result["parts"][i] + 0.4)
 
 static func fly_fragment(tank, fragment, o, axis, sideways, up, result, rng):
 	var angle = deg_to_rad(fragment["angle_deg"])
@@ -198,15 +291,155 @@ static func fly_fragment(tank, fragment, o, axis, sideways, up, result, rng):
 			v *= sqrt(1 - strength[1] / depth)
 	result["fragments"].append([o, o + d * max(end, 60.0)])
 
+static func set_depth(tank, outside, reached, layers, ends, shot, d, result):
+	var f = outside[reached]
+	var before = f[0] - outside[0][0]
+	var thickness = f[1] - f[0]
+	if f[2] == "plate":
+		var plate = tank["plates"][f[3]]
+		thickness = plate["mm"] / max(0.09, abs(plate["normal"].dot(d)))
+	result["armour_mm"] = before + thickness
+	result["depth_mm"] = before + thickness
+	if shot["perforated"]:
+		return
+	# this one can be made of more layers
+	var whole = 0.0
+	var done = 0.0
+	for i in range(ends[reached - 1] if reached > 0 else 0, ends[reached]):
+		var mm = layers[i]["thickness_mm"]
+		whole += mm
+		if i < shot["layers_perforated"]:
+			done += mm
+		elif i == shot["layers_perforated"] and shot["stopped_share"] != null:
+			done += mm * shot["stopped_share"]
+	result["depth_mm"] = before + thickness * done / max(whole, 0.001)
+
+# holes and dents in everything outside that the shell reached
+static func make_holes(outside, reached, layers, ends, lefts, shot, o, d, result):
+	for i in range(reached + 1):
+		if outside[i][2] != "plate":
+			continue
+		var whole = 0.0
+		var done = 0.0
+		for j in range(ends[i - 1] if i > 0 else 0, ends[i]):
+			var mm = layers[j]["thickness_mm"]
+			whole += mm
+			if j < shot["layers_perforated"]:
+				done += mm
+			elif j == shot["layers_perforated"] and shot["stopped_share"] != null:
+				done += mm * shot["stopped_share"]
+		# an old dent gets deeper
+		var share = 1 - lefts[i] * (1 - done / max(whole, 0.001))
+		if share > 0.02:
+			result["holes"].append({"plate": outside[i][3], "place": o + d * outside[i][0], "way": d, "radius": result["hole_mm"], "share": share})
+
+# send the biggest fragments through the inside of the tank
+static func fly_fragments(tank, fragments, start, d, result, rng):
+	var sideways = d.cross(Vector3.UP if abs(d.y) < 0.9 else Vector3.RIGHT).normalized()
+	var up = sideways.cross(d)
+	# the smallest ones do almost nothing, so only the biggest are followed
+	var order = range(fragments.size())
+	order.sort_custom(func(a, b):
+		var difference = fragments[a]["mass_kg"] - fragments[b]["mass_kg"]
+		return difference > 0 or (difference == 0 and a < b))
+	for i in order.slice(0, MAX_FRAGMENTS):
+		fly_fragment(tank, fragments[i], start, d, sideways, up, result, rng)
+
+# HE and HESH shells explode on the first thing they hit
+static func shoot_explosive(ammo, tank, o, d, range_m, outside, main, lefts, result, rng, before):
+	var p = ammo["penetrator"]
+	var calibre = p["diameter_mm"]
+	var tnt = ammo["burst"]["tnt_kg"]
+	var bhn = tank.get("bhn", 260.0)
+	var velocity = Flight.impact_at(ammo["muzzle_velocity"], range_m, ammo["calibre_mm"], ammo["mass_kg"], ammo["form_factor"], ammo["drag_table"])["velocity"]
+	result["impact_velocity"] = velocity
+	var first = outside[0]
+	var place = o + d * first[0]
+	result["path"] = [[o + d * (first[0] - 1500), place]]
+	if first[2] == "part":
+		if tank["parts"][first[3]]["kind"] == "track":
+			result["breaks"].append({"part": first[3], "place": place})
+		result["parts"][first[3]] = 1.0
+		set_fire(tank, tank["parts"][first[3]], "shell", result, rng)
+	blast_outside(tank, place, tnt, result)
+	# how much steel is in the way of the explosion, it doesn't care about the angle
+	var worth = []
+	for i in range(outside.size()):
+		var f = outside[i]
+		var layer = plate_layer(worn_plate(tank["plates"][f[3]], lefts[i]), d, bhn) if f[2] == "plate" else part_layer(tank["parts"][f[3]], f[1] - f[0])
+		worth.append(layer["thickness_mm"])
+		if f[2] == "plate":
+			result["worth_mm"] += layer["thickness_mm"]
+			result["angle"] = layer["angle"]
+	if main == null:
+		result["missed"] = true
+	else:
+		result["plate"] = tank["plates"][main[3]]["name"]
+		result["old_hole"] = lefts[-1] < 0.3
+	# it gets weaker on the way from one plate to the next
+	var depth = Blast.blast_depth(tnt)
+	var last = first[0]
+	for i in range(outside.size()):
+		var f = outside[i]
+		depth /= 1 + (f[0] - last) / calibre
+		last = f[1]
+		var share = min(1.0, depth / worth[i])
+		var deep = 1.0 if share >= 1 else 0.5 * share
+		if f[2] == "plate":
+			# an old dent gets deeper
+			var wide = calibre * (0.6 if share >= 1 else 0.4)
+			result["holes"].append({"plate": f[3], "place": o + d * f[0], "way": d, "radius": wide, "share": 1 - lefts[i] * (1 - deep)})
+		# only for the picture
+		result["hole_mm"] = calibre * (0.6 if share >= 1 else 0.4)
+		var thickness = f[1] - f[0]
+		if f[2] == "plate":
+			var plate = tank["plates"][f[3]]
+			thickness = plate["mm"] / max(0.09, abs(plate["normal"].dot(d)))
+		result["armour_mm"] = f[0] - first[0] + thickness
+		result["depth_mm"] = f[0] - first[0] + thickness * deep
+		if share < 1:
+			break
+		depth -= worth[i]
+		result["perforated"] = i == outside.size() - 1 and main != null
+	# the pictures expect the same as from Simulator.simulate()
+	result["shot"] = {"perforated": result["perforated"], "layers": [], "layers_perforated": 0, "residual_velocity": 0.0,
+			"residual_length_mm": null, "impact_velocity": velocity, "fragments": [], "warnings": []}
+	if main == null:
+		judge(tank, result, rng, before)
+		return result
+	var plate = tank["plates"][main[3]]
+	var behind = o + d * main[0]
+	var fragments = []
+	if result["perforated"]:
+		# note: speed and share of the plate that flies in are guesses
+		fragments = Aftermath.debris(rng, 1.2 * calibre, worth[-1], 500.0, 4e6 * tnt * 0.1, 15.0, 35.0)
+		press_crew(tank, behind, BLAST_INSIDE * tnt, result)
+	elif is_same(first, main) and not plate["composite"] and plate["layers"].is_empty():
+		# the shock wave goes through one solid plate and breaks pieces off the back
+		var limit = Blast.squash_depth(calibre) if p["type"] == "HESH" and result["angle"] < 70 else 1.5 * Blast.blast_depth(tnt)
+		if worth[0] < limit:
+			result["spalled"] = true
+			# note: about a quarter of the plate comes off, the speed is a guess
+			var speed = 40 + 260 * (1 - worth[0] / limit)
+			var size = 1.2 if p["type"] == "HESH" else 0.6
+			fragments = Aftermath.debris(rng, size * calibre, 0.25 * worth[0], speed, 4e6 * tnt * 0.1, 30.0, 30.0, 1.0)
+	if not fragments.is_empty():
+		result["path"].append([behind, behind + d])
+		fly_fragments(tank, fragments, behind, d, result, rng)
+	judge(tank, result, rng, before)
+	return result
+
 # fire at a tank along the line that starts at o and goes in the direction d
-static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null):
+# before is the tank_state() after the last shot, without it the tank is new
+static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null, before = null):
 	if rng == null:
 		rng = RandomNumberGenerator.new()
 		rng.randomize()
 	d = d.normalized()
-	var result = new_result(tank)
+	var result = new_result(tank, before)
+	var holes = before["holes"] if before != null else []
 	var p = ammo["penetrator"]
-	var radius = 5.0 if p["type"] == "heat" else p["diameter_mm"] / 2
+	var radius = shell_radius(ammo)
 	var found = Rays.trace(tank, o, d, 0.0, radius)
 	# everything outside and then the first real plate
 	var outside = []
@@ -222,19 +455,26 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null):
 	if outside.is_empty():
 		result["missed"] = true
 		return result
+	if p["type"] in ["HE", "HESH"]:
+		var how_worn = outside.map(func(f): return armour_left(holes, f[3], o + d * f[0], d, radius) if f[2] == "plate" else 1.0)
+		return shoot_explosive(ammo, tank, o, d, range_m, outside, main, how_worn, result, rng, before)
+	var burst = ammo.get("burst")
 	var bhn = tank.get("bhn", 260.0)
 	var layers = []
 	var ends = []  # how many layers there are up to every thing outside
+	var lefts = []  # how much of every plate is left there
 	for i in range(outside.size()):
 		var f = outside[i]
-		var new = plate_layers(tank["plates"][f[3]], d, bhn) if f[2] == "plate" else [part_layer(tank["parts"][f[3]], f[1] - f[0])]
+		var left = armour_left(holes, f[3], o + d * f[0], d, radius) if f[2] == "plate" else 1.0
+		lefts.append(left)
+		var new = plate_layers(worn_plate(tank["plates"][f[3]], left), d, bhn) if f[2] == "plate" else [part_layer(tank["parts"][f[3]], f[1] - f[0])]
 		var layer = new[-1]
 		if i + 1 < outside.size():
 			layer["gap_behind_mm"] = max(0.0, outside[i + 1][0] - f[1]) * cos(deg_to_rad(layer["angle"]))
 		layers += new
 		ends.append(layers.size())
 		if f[2] == "plate":
-			result["worth_mm"] += plate_worth(plate_layer(tank["plates"][f[3]], d, bhn), p["type"])
+			result["worth_mm"] += plate_worth(plate_layer(worn_plate(tank["plates"][f[3]], left), d, bhn), p["type"])
 	var shot = Simulator.simulate(ammo, layers, range_m, 0.0, 0.0, rng)
 	result["shot"] = shot
 	result["impact_velocity"] = shot["impact_velocity"]
@@ -245,23 +485,33 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null):
 	for f in outside.slice(0, reached + 1):
 		if f[2] == "part":
 			result["parts"][f[3]] = 1.0
+			if tank["parts"][f[3]]["kind"] == "track":
+				result["breaks"].append({"part": f[3], "place": o + d * f[0]})
 			set_fire(tank, tank["parts"][f[3]], "shell", result, rng)
-	var before = o + d * (outside[0][0] - 1500)
+	# a rod makes a hole that is wider than itself, a jet makes one that is about 5 times thinner than the cone
+	result["hole_mm"] = ammo["calibre_mm"] / 10 if p["type"] == "heat" else radius * (1.6 if p["type"] == "rod" else 1.0)
+	set_depth(tank, outside, reached, layers, ends, shot, d, result)
+	make_holes(outside, reached, layers, ends, lefts, shot, o, d, result)
+	# the charge of a HEAT shell goes off outside, and a sensitive filling doesn't survive the hit
+	if burst != null and (p["type"] == "heat" or burst["early"]):
+		blast_outside(tank, o + d * outside[0][0], burst["tnt_kg"], result)
+	var from = o + d * (outside[0][0] - 1500)
 	if main == null:
 		result["missed"] = true
-		result["path"] = [[before, o + d * (outside[reached][0] + (3000 if shot["perforated"] else 0))]]
-		judge(tank, result, rng)
+		result["path"] = [[from, o + d * (outside[reached][0] + (3000 if shot["perforated"] else 0))]]
+		judge(tank, result, rng, before)
 		return result
-	var plate = tank["plates"][main[3]]
+	var plate = worn_plate(tank["plates"][main[3]], lefts[-1])
+	result["old_hole"] = lefts[-1] < 0.3
 	result["plate"] = plate["name"]
 	result["angle"] = layers[-1]["angle"]
-	result["warnings"] = shot["warnings"]
-	result["path"] = [[before, o + d * outside[reached][0]]]
+	result["warnings"] = [] if result["old_hole"] else shot["warnings"]
+	result["path"] = [[from, o + d * outside[reached][0]]]
 	if not shot["perforated"]:
-		judge(tank, result, rng)
+		judge(tank, result, rng, before)
 		return result
 	result["perforated"] = true
-	result["path"] = [[before, o + d * main[0]]]
+	result["path"] = [[from, o + d * main[0]]]
 	var carry = make_carry(ammo, shot, main[0] - outside[0][0])
 	var fragments = shot["fragments"].duplicate()
 	if p["type"] == "heat":
@@ -274,15 +524,23 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null):
 			var velocity = shot["residual_velocity"] * rng.randf_range(0.5, 1.0)
 			var angle = min(abs(rng.randfn(0, 12.0)), 60.0)
 			fragments.append({"mass_kg": p["mass_kg"] * 0.04, "velocity": velocity, "angle_deg": angle, "azimuth_deg": rng.randf_range(0, 360)})
+	# where the shell goes off inside, null if it doesn't
+	var fuse = null
+	var burst_speed = 0.0
+	if burst != null and not burst["early"] and carry != null and carry["type"] == "shell" and result["worth_mm"] >= FUSE_NEEDS * p["diameter_mm"]:
+		fuse = main[0] + clamp(carry["velocity"] * FUSE_TIME, FUSE_NEAREST, FUSE_FURTHEST)
+		burst_speed = carry["velocity"]
 	# the shell goes on inside
 	var end = main[0]
 	if carry != null:
-		end = main[0] + 6000
+		end = main[0] + 6000 if fuse == null else fuse
 		for f in found:
 			if f[0] <= main[0] and not (f[2] != "plate" and f[1] > main[0] + 1):
 				continue
 			var i = f[3]
 			var t1 = max(f[0], main[0])
+			if fuse != null and t1 > fuse:
+				break
 			if f[2] == "person":
 				var shapes = tank["crew"][i]["shapes"]
 				for number in range(shapes.size()):
@@ -298,27 +556,36 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null):
 				set_fire(tank, part, carry["type"], result, rng)
 				more = [part_layer(part, f[1] - t1)]
 			else:
-				more = plate_layers(tank["plates"][i], d, bhn)
+				more = plate_layers(worn_plate(tank["plates"][i], armour_left(holes, i, o + d * t1, d, radius)), d, bhn)
 			if not more.all(func(layer): return carry_through(carry, layer, t1 - outside[0][0], rng)):
 				end = t1
+				burst_speed = 0.0
 				break
+			if fuse != null:
+				burst_speed = carry["velocity"]
+			if f[2] == "plate":
+				result["holes"].append({"plate": i, "place": o + d * t1, "way": d, "radius": result["hole_mm"], "share": 1.0})
 	result["path"].append([o + d * main[0], o + d * end])
 	# and the fragments spread out around it
-	var sideways = d.cross(Vector3.UP if abs(d.y) < 0.9 else Vector3.RIGHT).normalized()
-	var up = sideways.cross(d)
-	var start = o + d * main[0]
-	# the smallest ones do almost nothing, so only the biggest are followed
-	var order = range(fragments.size())
-	order.sort_custom(func(a, b):
-		var difference = fragments[a]["mass_kg"] - fragments[b]["mass_kg"]
-		return difference > 0 or (difference == 0 and a < b))
-	for i in order.slice(0, MAX_FRAGMENTS):
-		fly_fragment(tank, fragments[i], start, d, sideways, up, result, rng)
-	judge(tank, result, rng)
+	fly_fragments(tank, fragments, o + d * main[0], d, result, rng)
+	if fuse != null:
+		var place = o + d * end
+		result["burst"] = {"place": place, "tnt_kg": burst["tnt_kg"], "inside": true}
+		press_crew(tank, place, burst["tnt_kg"], result)
+		result["first_piece"] = result["fragments"].size()
+		fly_fragments(tank, Blast.shell_pieces(rng, burst, p["diameter_mm"], burst_speed), place, d, result, rng)
+	elif burst != null and not burst["early"] and carry == null:
+		# a broken shell goes off right behind the armour, but only about half of it
+		result["burst"] = {"place": o + d * main[0], "tnt_kg": burst["tnt_kg"] / 2, "inside": true}
+		press_crew(tank, o + d * main[0], burst["tnt_kg"] / 2, result)
+	judge(tank, result, rng, before)
 	return result
 
 # mm of steel the shell has to go through, measured along its way
 static func plate_worth(layer, kind):
+	if kind in ["HE", "HESH"]:
+		# explosions don't care about the angle
+		return layer["thickness_mm"]
 	return (layer["ce_mm"] if kind == "heat" else layer["thickness_mm"]) / layer_cos(layer)
 
 # wounds of one person: 0 fine, 1 wounded, 2 badly wounded, 3 out of action
@@ -333,16 +600,19 @@ static func person_state(person, hurt):
 	return 3 if bad >= 4 else worst
 
 # can the tank still move and fire
-static func judge(tank, result, rng):
+static func judge(tank, result, rng, before = null):
 	var crew = tank["crew"]
 	var parts = tank["parts"]
 	for i in range(crew.size()):
 		result["crew"][i] = max(result["crew"][i], person_state(crew[i], result["hurt"][i]))
-	if result["fire"]:
+	# a fire that they couldn't stop the first time goes on, and every extinguisher works only once
+	if result["fire"] and not (before != null and before["fire"]):
 		for i in range(parts.size()):
-			if parts[i]["kind"] == "safety" and result["parts"][i] < 1 and rng.randf() < EXTINGUISHER_CHANCE:
-				result["fire"] = false
-				result["fire_out"] = true
+			if parts[i]["kind"] == "safety" and result["parts"][i] < 1 and not i in result["used"]:
+				result["used"].append(i)
+				if rng.randf() < EXTINGUISHER_CHANCE:
+					result["fire"] = false
+					result["fire_out"] = true
 	if result["exploded"]:
 		result["fire"] = false
 		result["crew"].fill(3)
@@ -374,20 +644,23 @@ static func verdict(tank, result):
 		return "The ammo exploded, the tank is destroyed"
 	if result["missed"]:
 		return "Only hit something outside" if not result["path"].is_empty() else "Missed"
-	if not result["perforated"]:
+	if not result["perforated"] and not result["spalled"]:
+		if result["burst"] != null:
+			return "Exploded outside, but it can't move" if not result["can_move"] else "Exploded outside on the armour"
 		return "Bounced off" if result["ricochet"] else "Stopped by the armour"
+	var begin = "Went through" if result["perforated"] else "Broke pieces off the inside"
 	if result["fire"]:
 		return "On fire, the crew has to leave"
 	if crew > 0 and out == crew:
 		return "Nobody inside can fight any more"
 	if tank["parts"].is_empty():
-		return "Went through the plate"
+		return begin if result["spalled"] else "Went through the plate"
 	if not result["can_move"] and not result["can_fire"]:
-		return "Went through, it can't move or fire"
+		return begin + ", it can't move or fire"
 	if not result["can_fire"]:
-		return "Went through, it can't fire"
+		return begin + ", it can't fire"
 	if not result["can_move"]:
-		return "Went through, it can't move"
+		return begin + ", it can't move"
 	if (crew > 0 and result["crew"].max() > 0) or result["parts"].max() > 0:
-		return "Went through, but it can still fight"
-	return "Went through without hitting anything important"
+		return begin + ", but it can still fight"
+	return begin + " without hitting anything important"

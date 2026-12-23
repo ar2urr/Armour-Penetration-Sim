@@ -4,6 +4,8 @@ extends "res://ui/view.gd"
 const Deform = preload("res://ui/deform.gd")
 const Materials = preload("res://solver/materials.gd")
 const Shapes = preload("res://solver/shapes.gd")
+const GrainShot = preload("res://ui/grain_shot.gd")
+const PAPER = GrainShot.PAPER
 
 signal aimed(height)
 
@@ -25,6 +27,21 @@ var slow = 1
 var time = 0.0
 var zoom = 1.0
 var origin = Vector2.ZERO
+var shot = GrainShot.new()
+# the fragments, behind the grains
+var pieces_layer = null
+# the grains fit to this size of the picture
+var made_for = Vector2.ZERO
+
+func _init():
+	super()
+	pieces_layer = Control.new()
+	picture.add_child(pieces_layer)
+	picture.add_child(shot)
+	pieces_layer.draw.connect(func():
+		pen = pieces_layer
+		if grains_shown() and result["perforated"] and time > HOLE_END:
+			draw_fragments())
 
 func show_scene(new_shell, new_info, new_armour, new_layers, new_aim, new_direction):
 	shell = new_shell
@@ -34,12 +51,14 @@ func show_scene(new_shell, new_info, new_armour, new_layers, new_aim, new_direct
 	aim = new_aim
 	direction = new_direction
 	result = null
+	shot.clear()
 	set_process(false)
 	redraw()
 
 func show_shot(new_result):
 	result = new_result
 	time = 0.0
+	make_shot()
 	set_process(true)
 
 # change the speed, a shot that is already over is shown again
@@ -84,8 +103,8 @@ func fit():
 	var center = box.get_center()
 	origin = size / 2 - Vector2(center.x, -center.y) * zoom
 
-# where the hole ends at this moment
-func hole_end():
+# where the hole ends when everything is over
+func deepest():
 	if layers.is_empty():
 		return size.x / zoom
 	var i = result["layers_perforated"]
@@ -96,6 +115,13 @@ func hole_end():
 		if result["ricochet"]:
 			share *= 0.2
 		end = lerp(layers[i]["start_mm"], layers[i]["end_mm"], share)
+	return end
+
+# where the hole ends at this moment
+func hole_end():
+	var end = deepest()
+	if layers.is_empty():
+		return end
 	# the part that goes in starts behind the cap or the body around it
 	return Deform.way_in(layers[0]["start_mm"], end, gap(), clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0))
 
@@ -113,9 +139,77 @@ func gap():
 func nose_now():
 	var nose = hole_end()
 	if result["perforated"] and time > HOLE_END:
-		var way = size.x / zoom if info["kind"] == "heat" else 0.6 * max(info["length_mm"], 0.3 * size.x / zoom)
-		nose += way * (time - HOLE_END) / (SHOT_END - HOLE_END)
+		nose += way_out() * (time - HOLE_END) / (SHOT_END - HOLE_END)
 	return nose
+
+func way_out():
+	return size.x / zoom if info["kind"] == "heat" else 0.6 * max(info["length_mm"], 0.3 * size.x / zoom)
+
+# --- the shot made of grains, fast mode uses the simple shapes instead ---
+
+func set_fast(on):
+	super(on)
+	if pieces_layer != null:
+		make_shot()
+		redraw()
+
+func grains_shown():
+	return result != null and shot.count > 0
+
+func place_shot(place):
+	shot.position = place
+	shot.scale = Vector2(zoom, -zoom)
+	shot.set_value("clock", time)
+	pieces_layer.queue_redraw()
+
+func make_shot():
+	made_for = size
+	shot.clear()
+	if result == null or not smooth or layers.is_empty() or not info["problems"].is_empty() or size.x < 40 or size.y < 60:
+		return
+	fit()
+	var start = layers[0]["start_mm"]
+	var entry = aim + direction * start
+	var scene = {"way": direction.normalized(), "radius": hole_radius(), "pixel": 1 / zoom, "jet": info["kind"] == "heat",
+			"visible": Rect2(Vector2(-origin.x, origin.y - size.y) / zoom - entry, size / zoom), "parts": [], "layers": [], "shell": [],
+			"depth": deepest() - start, "end": deepest() - start + (way_out() if result["perforated"] else 0.0),
+			"shell_length": info["working_mm"] if info["kind"] == "rod" else info["length_mm"], "rod_left": 1.0, "bounce": Vector2.ZERO,
+			"times": Vector3(FLY_END, HOLE_END, SHOT_END - 0.35)}
+	for part in armour["parts"]:
+		var shape = PackedVector2Array()
+		for p in part["points"]:
+			shape.append(Vector2(p[0], p[1]) - entry)
+		var empty = part["material"] == "empty"
+		scene["parts"].append({"shape": shape, "color": null if empty else part_color(part["material"]),
+				"metal": not empty and Materials.materials[part["material"]]["group"] == "metal"})
+	for layer in layers:
+		scene["layers"].append({"part": layer["part"], "start": layer["start_mm"] - start, "end": layer["end_mm"] - start})
+	# everything is measured from the tip of the part that goes in
+	var front = tip_of(info["penetrator"]) + gap()
+	if info["kind"] != "heat":
+		front = tip_of(info["penetrator"])
+	else:
+		for i in range(shell["parts"].size()):
+			if shell["parts"][i]["material"] != "empty":
+				front = max(front, tip_of(i))
+	for i in range(shell["parts"].size()):
+		var part = shell["parts"][i]
+		if part["material"] == "empty":
+			continue
+		var shape = PackedVector2Array()
+		for p in part["points"]:
+			shape.append(Vector2(front - p[0], p[1]))
+		var kind = GrainShot.BODY
+		if info["kind"] == "rod":
+			kind = GrainShot.ROD
+		elif i == info["penetrator"] and info["kind"] != "heat":
+			kind = GrainShot.SHELL
+		scene["shell"].append({"shape": shape, "color": shell_color(part["material"]), "kind": kind})
+	if info["kind"] == "rod":
+		scene["rod_left"] = result["residual_length_mm"] / info["working_mm"] if result["perforated"] else 1.5 * info["width_mm"] / info["working_mm"]
+	if result["ricochet"]:
+		scene["bounce"] = direction.rotated(-bounce_turn(start))
+	shot.make(scene, result)
 
 func fill(points, color):
 	# very small shapes can't be drawn
@@ -141,13 +235,20 @@ func draw_picture():
 	if shell == null:
 		return
 	fit()
+	pen.draw_rect(Rect2(Vector2.ZERO, size), PAPER)
+	if result != null and made_for != size:
+		make_shot()
+	if grains_shown():
+		pen.draw_line(on_line(-20000), on_line(20000), Color(Look.LINE, 0.8), thin())
+		place_shot(on_line(layers[0]["start_mm"]))
+		return
 	pen.draw_line(on_line(-20000), on_line(20000), Color(Look.LINE, 0.8), thin())
 	var shapes = bent_shapes()
 	for i in range(shapes.size()):
 		var part = armour["parts"][i]
 		var points = shapes[i].duplicate()
 		var color = part_color(part["material"])
-		fill(points, Look.PANEL if part["material"] == "empty" else color)
+		fill(points, PAPER if part["material"] == "empty" else color)
 		points.append(points[0])
 		if smooth and part["material"] != "empty":
 			pen.draw_polyline(points, color.darkened(0.4), 1.0, smooth)
@@ -235,12 +336,12 @@ func draw_hole(shapes):
 			for piece in Geometry2D.intersect_polygons(points, Deform.tunnel(tip, to_screen(aim), way, end * zoom, back, 2.5)):
 				fill(piece, Color("d9541e"))
 		for piece in Geometry2D.intersect_polygons(points, Deform.tunnel(tip, to_screen(aim), way, end * zoom, back)):
-			fill(piece, Look.BACKGROUND)
+			fill(piece, PAPER)
 
 	# the cracks can't be seen in holes that were already there
 	for part in armour["parts"]:
 		if part["material"] == "empty":
-			fill(part_points(part), Look.PANEL)
+			fill(part_points(part), PAPER)
 
 # a broken area along the line of fire, but only the part of it that is inside of the shape
 func draw_inside(shape, from, to, radius1, radius2, color):
@@ -292,14 +393,19 @@ func draw_shell_now():
 	else:
 		draw_shell(on_line(nose), angle, left, true)
 
-func draw_bounce(start, angle):
-	var way = clamp((time - FLY_END) / (SHOT_END - FLY_END), 0.0, 1.0)
+# how far the shell turns on the screen when it bounces off
+func bounce_turn(start):
 	# turn away from the plate, twice the angle between the shot and the plate
 	var turn = -deg_to_rad(min(60.0, 2 * (90 - layers[0]["angle"]) + 8))
 	# the plate leans back when it is hit further along the line a bit higher up
 	var higher = Shapes.cut_parts([armour["parts"][layers[0]["part"]]], [aim.x, aim.y + 5], [direction.x, direction.y])
 	if not higher.is_empty() and higher[0]["start"] < start:
 		turn = -turn
+	return turn
+
+func draw_bounce(start, angle):
+	var way = clamp((time - FLY_END) / (SHOT_END - FLY_END), 0.0, 1.0)
+	var turn = bounce_turn(start)
 	draw_shell(on_line(start) + Vector2.from_angle(angle + turn) * way * size.x * 0.4, angle + turn * min(1.0, way * 5), 1.0, false)
 
 # caps, fins and the body around a core can't go in, so they get crushed on the front of the armour

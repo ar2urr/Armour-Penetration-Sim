@@ -4,6 +4,7 @@
 extends RefCounted
 
 const ApLimit = preload("res://solver/ap_limit.gd")
+const Blast = preload("res://solver/blast.gd")
 const Flight = preload("res://solver/flight.gd")
 const Heat = preload("res://solver/heat.gd")
 const LongRod = preload("res://solver/long_rod.gd")
@@ -12,6 +13,8 @@ const Simulator = preload("res://solver/simulator.gd")
 
 # ready made shells and armour
 static var designs = preload("res://data/designs.json").data
+# explosives and real rounds, made from the csv files
+static var rounds_file = preload("res://data/rounds.json").data
 
 const ROD_DENSITIES = {"tungsten": 17500.0, "du": 18600.0, "steel": 7850.0}
 const STEEL_DENSITY = 7850.0
@@ -45,17 +48,21 @@ static func shell_volume(diameter_mm, length_calibres, steps = 100):
 # weights (kg): the part that goes through the armour, everything that flies, everything in the barrel
 static func shell_masses(design):
 	var d = design["calibre_mm"]
+	# real shells were weighed, so nothing has to be calculated
+	var known = design.get("mass_kg")
 	if design["type"] == "rod":
 		var rod = ROD_DENSITIES[design["rod_material"]] * PI / 4 * pow(design["rod_diameter_mm"] / 1000.0, 2)
 		rod *= LongRod.working_length(design["rod_length_mm"], design["rod_diameter_mm"], 2 * design["rod_diameter_mm"]) / 1000.0
 		return [rod, rod, rod * (1 + SABOT_SHARE)]
+	if known != null and design["type"] != "HVAP":
+		return [known, known, known]
 	if design["type"] == "heat":
 		var heat = HEAT_DENSITY * PI / 4 * pow(d / 1000.0, 3) * design["length_calibres"]
 		return [heat, heat, heat]
 	var whole = shell_volume(d, design["length_calibres"])
 	if design["type"] == "HVAP":
 		var core = shell_volume(design["core_diameter_mm"], design["core_length_calibres"])
-		var mass = core * CORE_DENSITY + max(0.0, whole - core) * CARRIER_DENSITY
+		var mass = known if known != null else core * CORE_DENSITY + max(0.0, whole - core) * CARRIER_DENSITY
 		return [core * CORE_DENSITY, mass, mass]
 	return [whole * STEEL_DENSITY, whole * STEEL_DENSITY, whole * STEEL_DENSITY]
 
@@ -102,8 +109,26 @@ static func design_warnings(design):
 			warnings.append("The tested cores were about 3.3 calibres long, so this is more of a guess")
 	return warnings
 
+# the explosive inside, null if there isn't any
+static func make_burst(design):
+	var filler_kg = design.get("filler_kg", 0.0)
+	if filler_kg <= 0:
+		return null
+	var filler = rounds_file["fillers"][design.get("filler", "tnt")]
+	# note: real AP shells had wax mixed into the sensitive ones
+	var early = filler["sensitive"] and design["type"] in ["AP", "APC"] and not design.get("waxed", false)
+	return {"filler_kg": filler_kg, "tnt_kg": filler_kg * filler["tnt"], "gurney": filler["gurney"],
+			"case_kg": max(shell_masses(design)[1] - filler_kg, 0.3 * filler_kg), "early": early}
+
 # make the ammo for Simulator.simulate()
 static func design_ammo(design):
+	var ammo = shell_ammo(design)
+	var burst = make_burst(design)
+	if burst != null:
+		ammo["burst"] = burst
+	return ammo
+
+static func shell_ammo(design):
 	var d = design["calibre_mm"]
 	var masses = shell_masses(design)
 	# measured: 88 mm shell with a windshield and the M79 without one
@@ -121,16 +146,26 @@ static func design_ammo(design):
 		var size = design["cone_mm"] / 81.3 * design["build_quality"] / 100
 		var jet = Heat.make_jet(859.05 * size, 114.1 * size, 1.3 * design["cone_mm"])
 		return Simulator.make_ammo(design["velocity"], d, masses[1], Simulator.make_warhead(jet, design["standoff_mm"]), 1.05)
-	var shell = ApLimit.make_shell(design["type"], d, masses[1])
+	var offset = design.get("offset", 0.0)
+	var shell
 	if design["type"] == "HVAP":
-		shell = ApLimit.make_shell("HVAP", design["core_diameter_mm"], masses[0])
-	return Simulator.make_ammo(design["velocity"], d, masses[1], shell, form_factor)
+		shell = ApLimit.make_shell("HVAP", design["core_diameter_mm"], masses[0], offset)
+	elif design["type"] in ["HE", "HESH"]:
+		shell = {"type": design["type"], "diameter_mm": d, "mass_kg": masses[1]}
+	else:
+		shell = ApLimit.make_shell(design["type"], d, masses[1], offset)
+	# shells that lose a sabot are smaller when they fly
+	return Simulator.make_ammo(design["velocity"], design.get("flight_mm", d), masses[1], shell, form_factor)
 
 # mm of armour steel an average shot gets through when it hits straight on
 static func steel_penetration(ammo, range_m = 0.0):
 	var p = ammo["penetrator"]
 	if p["type"] == "heat":
 		return Heat.heat_penetration(p["jet"], p["standoff_mm"])
+	if p["type"] == "HE":
+		return Blast.blast_depth(ammo["burst"]["tnt_kg"])
+	if p["type"] == "HESH":
+		return Blast.squash_depth(p["diameter_mm"])
 	var v = Flight.impact_at(ammo["muzzle_velocity"], range_m, ammo["calibre_mm"], ammo["mass_kg"],
 			ammo["form_factor"], ammo["drag_table"])["velocity"]
 	if p["type"] == "rod":

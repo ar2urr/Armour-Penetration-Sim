@@ -19,6 +19,9 @@ var tank_screen
 var screens = []
 var buttons = []
 var fast_check
+var help
+var help_title
+var help_label
 
 func _ready():
 	theme = Look.make_theme()
@@ -51,6 +54,17 @@ func _ready():
 	add_screen(top, list, "Fire", fire_screen)
 	add_screen(top, list, "Design with numbers", number_screen)
 	add_screen(top, list, "Tanks", tank_screen)
+	buttons[0].tooltip_text = "Draw your own shell"
+	buttons[1].tooltip_text = "Draw your own armour"
+	buttons[2].tooltip_text = "Fire the shell you drew at the armour you drew"
+	buttons[3].tooltip_text = "Shells and armour with sliders instead of drawing"
+	buttons[4].tooltip_text = "Fire at real tanks and see what happens inside"
+	# the tanks are first, then the three steps of drawing
+	top.move_child(buttons[4], 0)
+	top.add_child(VSeparator.new())
+	top.move_child(top.get_child(-1), 1)
+	top.add_child(VSeparator.new())
+	top.move_child(top.get_child(-1), buttons[3].get_index())
 
 	var space = Control.new()
 	space.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -60,11 +74,17 @@ func _ready():
 	fast_check.tooltip_text = "Pixel graphics without 3D, for slow computers. The results stay the same."
 	fast_check.toggled.connect(set_fast)
 	top.add_child(fast_check)
+	var help_button = Button.new()
+	help_button.text = "Help"
+	help_button.tooltip_text = "How this screen works (F1)"
+	help_button.pressed.connect(show_help)
+	top.add_child(help_button)
+	make_help()
 
 	var settings = ConfigFile.new()
 	settings.load(settings_path)
 	fast_check.button_pressed = settings.get_value("graphics", "fast", false)
-	show_screen(0)
+	show_screen(4)
 
 func add_screen(top, list, text, screen):
 	var button = Button.new()
@@ -83,6 +103,39 @@ func add_screen(top, list, text, screen):
 	screen.size_flags_vertical = SIZE_EXPAND_FILL
 	list.add_child(screen)
 	screens.append(screen)
+
+func make_help():
+	help = PopupPanel.new()
+	help.add_theme_stylebox_override("panel", Look.box(Look.PANEL, 22, 8, 1))
+	add_child(help)
+	var list = VBoxContainer.new()
+	list.add_theme_constant_override("separation", 14)
+	help.add_child(list)
+	help_title = Label.new()
+	help_title.add_theme_font_size_override("font_size", 22)
+	list.add_child(help_title)
+	help_label = Label.new()
+	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_label.custom_minimum_size.x = 560
+	help_label.add_theme_font_size_override("font_size", 16)
+	list.add_child(help_label)
+	var close = Button.new()
+	close.text = "Close"
+	close.size_flags_horizontal = SIZE_SHRINK_END
+	close.pressed.connect(help.hide)
+	list.add_child(close)
+
+func show_help():
+	for i in range(screens.size()):
+		if screens[i].visible:
+			help_title.text = buttons[i].text
+			help_label.text = screens[i].help_text()
+	help.reset_size()
+	help.popup_centered()
+
+func _unhandled_key_input(event):
+	if event.pressed and event.keycode == KEY_F1:
+		show_help()
 
 func show_screen(number):
 	for i in range(screens.size()):

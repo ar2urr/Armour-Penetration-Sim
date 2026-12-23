@@ -48,6 +48,14 @@ func _ready():
 	open_design("shells", "76 mm APC (Sherman)")
 	open_design("armours", "Panther front")
 
+func help_text():
+	return """Make a shell on the left and armour on the right with numbers instead of drawing.
+
+1. Open a ready made design and change it, or build your own. Hold the mouse over a name to see what it means.
+2. Add layers to the armour. The first one is on the outside.
+3. Press Fire (F) to see what happens.
+4. Give your design a name and press Save to keep it."""
+
 # --- the three parts of the screen ---
 
 func make_shell_panel(parent):
@@ -87,14 +95,8 @@ func make_middle(parent):
 	add_number(numbers, "Distance", shot, "range_m", 0, 4000, 50, "m")
 	add_number(numbers, "Turned by", shot, "side_deg", 0, 85, 1, "°", "How far the target is turned sideways")
 	add_slow_buttons(numbers, drawing)
-	fire_button = add_button(row, "Fire", fire)
+	fire_button = add_fire_button(row, fire)
 	fire_button.custom_minimum_size = Vector2(120, 0)
-	fire_button.add_theme_font_size_override("font_size", 20)
-	for state in ["normal", "hover", "pressed"]:
-		var color = Look.ACCENT if state == "normal" else Look.ACCENT.lightened(0.2)
-		fire_button.add_theme_stylebox_override(state, Look.box(color, 8))
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		fire_button.add_theme_color_override(state, Look.BACKGROUND)
 
 	results = Results.new()
 	results.custom_minimum_size.y = 270

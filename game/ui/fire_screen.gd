@@ -35,13 +35,7 @@ func _ready():
 	aim_number = add_number(list, "Aim height", shot, "aim_y", -5000, 5000, 1, "mm", "You can also click in the picture")
 	add_number(list, "Shot angle", shot, "up_deg", -60, 60, 1, "°", "Below 0 is from above, like a shot from a plane or a hill")
 	add_number(list, "Turned by", shot, "side_deg", 0, 85, 1, "°", "How far the target is turned sideways")
-	fire_button = add_button(list, "Fire", fire)
-	fire_button.custom_minimum_size.y = 52
-	fire_button.add_theme_font_size_override("font_size", 20)
-	for state in ["normal", "hover", "pressed"]:
-		fire_button.add_theme_stylebox_override(state, Look.box(Look.ACCENT if state == "normal" else Look.ACCENT.lightened(0.2), 8))
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		fire_button.add_theme_color_override(state, Look.BACKGROUND)
+	fire_button = add_fire_button(list, fire)
 	list.add_child(HSeparator.new())
 	shell_label = add_text(list, Look.TEXT)
 	add_label(list, "On the way through", Look.MUTED, 13)
@@ -60,6 +54,13 @@ func _ready():
 	results = Results.new()
 	results.custom_minimum_size.y = 250
 	middle.add_child(results)
+
+func help_text():
+	return """This is the test range for the shell and the armour you drew.
+
+1. Click in the picture where the shell should hit, or use the sliders for the distance and the angle.
+2. Press Fire (F). Below you see what happened to every layer, and how often this shot gets through.
+3. Pick a slow motion speed to watch it again."""
 
 func set_fast(on):
 	view.set_fast(on)

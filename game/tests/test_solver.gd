@@ -152,24 +152,47 @@ func check_near(text, got, expected):
 	if got.distance_to(vector(expected)) > 0.5:
 		fail("%s: got %s, python has %s" % [text, got, expected])
 
+# json has no whole numbers and no vectors
+func read_state(saved):
+	var state = saved.duplicate(true)
+	for i in range(state["hurt"].size()):
+		var hurt = {}
+		for number in state["hurt"][i]:
+			hurt[int(number)] = true
+		state["hurt"][i] = hurt
+	state["breaks"] = []
+	state["crew"] = state["crew"].map(func(number): return int(number))
+	state["used"] = state["used"].map(func(number): return int(number))
+	for hole in state["holes"]:
+		hole["place"] = vector(hole["place"])
+		hole["way"] = vector(hole["way"])
+	return state
+
 func check_tanks(answers):
 	for i in range(answers.size()):
 		var a = answers[i]
 		var tank = Rays.load_tank(a["tank"])
 		var rng = PlaybackRng.new()
 		rng.numbers = a["numbers"]
-		var result = Damage.shoot_tank(a["ammo"], tank, vector(a["o"]), vector(a["d"]), 200, rng)
+		var result = Damage.shoot_tank(a["ammo"], tank, vector(a["o"]), vector(a["d"]), 200, rng, read_state(a["before"]) if a.has("before") else null)
 		var expected = a["result"]
 		var text = "tank shot %d (%s)" % [i, a["tank"]]
 		check(text + " verdict", Damage.verdict(tank, result), a["verdict"])
 		check(text + " random numbers used", rng.used, float(a["numbers"].size()))
-		for key in ["missed", "perforated", "ricochet", "shattered", "plate", "exploded", "ammo_burned", "fire", "fire_out",
+		for key in ["missed", "perforated", "ricochet", "shattered", "spalled", "pressed", "plate", "exploded", "ammo_burned", "fire", "fire_out",
 				"can_move", "can_fire", "parts", "crew"]:
 			check(text + " " + key, result[key], expected[key])
 		for key in ["worth_mm", "angle", "impact_velocity"]:
 			checks += 1
 			if abs(result[key] - expected[key]) > 0.01 * max(1.0, expected[key]):
 				fail("%s %s: got %s, python has %s" % [text, key, result[key], expected[key]])
+		check(text + " number of holes", result["holes"].size(), expected["holes"].size())
+		for j in range(min(result["holes"].size(), expected["holes"].size())):
+			check(text + " hole in plate", result["holes"][j]["plate"], expected["holes"][j]["plate"])
+			check_near(text + " hole", result["holes"][j]["place"], expected["holes"][j]["place"])
+			checks += 1
+			if abs(result["holes"][j]["share"] - expected["holes"][j]["share"]) > 0.02:
+				fail("%s how deep: got %s, python has %s" % [text, result["holes"][j]["share"], expected["holes"][j]["share"]])
 		for j in range(tank["crew"].size()):
 			var organs = result["hurt"][j].keys()
 			organs.sort()
@@ -179,6 +202,21 @@ func check_tanks(answers):
 				check_near(text + " path", result["path"][j][k], expected["path"][j][k])
 		for j in range(expected["fragments"].size()):
 			check_near(text + " fragment", result["fragments"][j][1], expected["fragments"][j][1])
+		if a.get("last") != null:
+			check_near(text + " last fragment", result["fragments"][-1][1], a["last"][1])
+		check(text + " has an explosion", result["burst"] != null, expected["burst"] != null)
+		if result["burst"] != null and expected["burst"] != null:
+			check(text + " explosion inside", result["burst"]["inside"], expected["burst"]["inside"])
+			check(text + " explosion size", result["burst"]["tnt_kg"], expected["burst"]["tnt_kg"])
+			check_near(text + " explosion", result["burst"]["place"], expected["burst"]["place"])
+
+func check_rounds(answers):
+	var rounds = Designer.rounds_file["rounds"]
+	check("number of rounds", rounds.size(), answers.size())
+	for i in range(min(rounds.size(), answers.size())):
+		var ammo = Designer.design_ammo(Designer.full_design(rounds[i]))
+		check(answers[i]["name"] + " ammo", ammo, answers[i]["ammo"])
+		check(answers[i]["name"] + " steel", Designer.steel_penetration(ammo, 1000.0), answers[i]["steel"])
 
 # the playback doesn't test godot's own random numbers, so compare the chance with the formula
 func check_real_random():
@@ -206,6 +244,8 @@ func _init():
 	check_drawings(answers["drawings"])
 	check_shots(answers["shots"])
 	check_tanks(answers["tanks"])
+	check_rounds(answers["rounds"])
+	check_tanks(answers["explosives"])
 	check_real_random()
 	print("%d checks, %d errors" % [checks, errors])
 	quit(1 if errors > 0 else 0)

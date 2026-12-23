@@ -129,6 +129,63 @@ def test_shells_are_believable():
     for name, mm in known.items():
         assert steel_penetration(ammo[name]) == pytest.approx(mm, rel=0.2)
 
+# --- firing at the same tank again ---
+
+def test_same_hole_again():
+    # 45 mm shells don't get through the front of a Tiger, but they dig deeper at the same place
+    shot = [ammo["45 mm AP"], built["tiger1"], [9000, 1500, 300], [-1.0, 0.0, 0.0], 100]
+    rng = random.Random(3)
+    first = damage.shoot_tank(*shot, rng)
+    assert not first["perforated"] and first["holes"]
+    result = first
+    shares = []
+    for i in range(12):
+        result = damage.shoot_tank(*shot, rng, damage.tank_state(result))
+        shares.append(result["holes"][-1]["share"])
+        if result["perforated"]:
+            break
+    assert result["perforated"] and shares == sorted(shares)
+    # somewhere else the armour is still as good as before
+    shot[2] = [9000, 1500, 700]
+    assert damage.shoot_tank(*shot, rng, damage.tank_state(result))["worth_mm"] == pytest.approx(damage.shoot_tank(*shot, rng)["worth_mm"])
+
+def test_damage_adds_up():
+    rng = random.Random(5)
+    before = None
+    for i in range(6):
+        o = [rng.uniform(-1500, 1500), rng.uniform(900, 1900), -9000]
+        result = damage.shoot_tank(ammo["75 mm APC (Sherman)"], built["pz4"], o, [0.0, 0.0, 1.0], 100, rng, before)
+        if before:
+            assert all(new >= old for new, old in zip(result["parts"] + result["crew"], before["parts"] + before["crew"]))
+            assert all(set(old) <= set(new) for new, old in zip(result["hurt"], before["hurt"]))
+            assert len(result["holes"]) >= len(before["holes"])
+        saved = damage.tank_state(result)
+        before = saved
+    # the next shot doesn't change the saved one
+    copy = str(before)
+    damage.shoot_tank(ammo["75 mm APC (Sherman)"], built["pz4"], [0, 1000, -9000], [0.0, 0.0, 1.0], 100, rng, before)
+    assert str(before) == copy
+
+def test_extinguishers_work_once():
+    tank = built["m1a2"]
+    count = sum(part["kind"] == "safety" for part in tank["parts"])
+    assert count > 0
+    result = damage.new_result(tank)
+    result["fire"] = True
+    damage.judge(tank, result, random.Random(1))
+    assert len(result["used"]) == count
+    result = damage.new_result(tank, damage.tank_state(result) | {"fire": False})
+    result["fire"] = True
+    damage.judge(tank, result, random.Random(1), {"fire": False})
+    assert result["fire"] and not result["fire_out"]
+
+def test_how_much_is_covered():
+    assert damage.covered(0, 40, 40) == 1
+    assert damage.covered(80, 40, 40) == 0
+    assert damage.covered(0, 40, 20) == pytest.approx(0.25)
+    assert damage.covered(0, 5, 10) == 1
+    assert 0.3 < damage.covered(40, 40, 40) < 0.45
+
 def test_missing_the_tank():
     r = damage.shoot_tank(ammo["45 mm AP"], built["t26"], [9000, 9000, 0], [-1.0, 0.0, 0.0], 0, random.Random(1))
     assert r["missed"] and damage.verdict(built["t26"], r) == "Missed"

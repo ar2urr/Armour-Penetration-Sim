@@ -29,6 +29,8 @@ func open_game():
 	game.designs_path = FILES[2]
 	root.add_child(game)
 	await wait()
+	game.show_screen(0)
+	await wait()
 	return game
 
 func wait():
@@ -260,6 +262,7 @@ func run():
 				if not ok:
 					continue
 				fire.fire()
+				check("grains only without fast mode", (fire.view.shot.count > 100) == not fast)
 				if fire.view.info["kind"] in ["AP", "APC"]:
 					# or the shell disappears when it goes in
 					check("shell has another colour than the armour", fire.view.shell_color("armour_steel") != fire.view.part_color(fire.layers[0]["material"]))

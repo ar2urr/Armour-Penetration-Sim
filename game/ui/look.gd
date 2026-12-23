@@ -41,6 +41,13 @@ static func material_color(material, group):
 	var color = GROUP_COLORS[group]
 	return color.lightened(shade) if shade > 0 else color.darkened(-shade)
 
+# wider at the sides, for buttons
+static func button_box(color, side = 10, padding = 6):
+	var style = box(color, padding, 6)
+	style.content_margin_left = side
+	style.content_margin_right = side
+	return style
+
 static func box(color, padding = 0, corner = 4, border = 0):
 	var style = StyleBoxFlat.new()
 	style.bg_color = color
@@ -67,16 +74,16 @@ static func make_theme():
 		theme.set_color("font_color", type, TEXT)
 		theme.set_color("font_disabled_color", type, Color(MUTED, 0.5))
 	for type in ["Button", "OptionButton"]:
-		theme.set_stylebox("normal", type, box(FIELD, 6))
-		theme.set_stylebox("hover", type, box(LINE, 6))
-		theme.set_stylebox("pressed", type, box(LINE, 6))
-		theme.set_stylebox("disabled", type, box(Color(FIELD, 0.4), 6))
+		theme.set_stylebox("normal", type, button_box(FIELD))
+		theme.set_stylebox("hover", type, button_box(LINE))
+		theme.set_stylebox("pressed", type, button_box(LINE))
+		theme.set_stylebox("disabled", type, button_box(Color(FIELD, 0.4)))
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		theme.set_stylebox(state, "CheckBox", box(Color(0, 0, 0, 0), 4))
 	theme.set_icon("unchecked", "CheckBox", check_icon(FIELD))
 	theme.set_icon("checked", "CheckBox", check_icon(ACCENT))
 	theme.set_color("font_pressed_color", "CheckBox", TEXT)
-	var focus = box(Color(0, 0, 0, 0), 6, 4, 1)
+	var focus = box(Color(0, 0, 0, 0), 6, 6, 1)
 	focus.border_color = ACCENT
 	for type in ["Button", "OptionButton", "LineEdit", "CheckBox"]:
 		theme.set_stylebox("focus", type, focus)
@@ -87,6 +94,18 @@ static func make_theme():
 	theme.set_stylebox("grabber_area", "HSlider", box(ACCENT.darkened(0.25), 2, 2))
 	theme.set_stylebox("grabber_area_highlight", "HSlider", box(ACCENT, 2, 2))
 	theme.set_stylebox("panel", "PopupMenu", box(FIELD, 6, 4, 1))
+	theme.set_stylebox("panel", "TooltipPanel", box(BACKGROUND, 8, 4, 1))
+	theme.set_color("font_color", "TooltipLabel", TEXT)
+	theme.set_stylebox("panel", "ItemList", box(Color(0, 0, 0, 0), 2))
+	theme.set_stylebox("focus", "ItemList", box(Color(0, 0, 0, 0), 2))
+	theme.set_stylebox("hovered", "ItemList", box(LINE, 2))
+	for state in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
+		theme.set_stylebox(state, "ItemList", box(ACCENT.darkened(0.45), 2))
+	theme.set_color("font_color", "ItemList", TEXT)
+	theme.set_color("font_selected_color", "ItemList", TEXT)
+	theme.set_constant("v_separation", "ItemList", 7)
+	theme.set_stylebox("background", "ProgressBar", box(FIELD, 0, 3))
+	theme.set_stylebox("fill", "ProgressBar", box(ACCENT, 0, 3))
 	theme.set_constant("separation", "VBoxContainer", 6)
 	theme.set_constant("separation", "HBoxContainer", 8)
 	return theme

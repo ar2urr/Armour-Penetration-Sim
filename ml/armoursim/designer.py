@@ -5,6 +5,8 @@ import math
 from pathlib import Path
 
 from .ap_limit import make_shell, penetration
+from .blast import blast_depth, squash_depth
+from .fillers import fillers
 from .flight import impact_at
 from .heat import heat_penetration, make_jet
 from .long_rod import min_velocity, perforation_limit, working_length
@@ -47,17 +49,21 @@ def shell_volume(diameter_mm, length_calibres, steps=100):
 # weights (kg): the part that goes through the armour, everything that flies, everything in the barrel
 def shell_masses(design):
     d = design["calibre_mm"]
+    # real shells were weighed, so nothing has to be calculated
+    known = design.get("mass_kg")
     if design["type"] == "rod":
         rod = rod_densities[design["rod_material"]] * math.pi / 4 * (design["rod_diameter_mm"] / 1000) ** 2
         rod *= working_length(design["rod_length_mm"], design["rod_diameter_mm"], 2 * design["rod_diameter_mm"]) / 1000
         return rod, rod, rod * (1 + sabot_share)
+    if known and design["type"] != "HVAP":
+        return known, known, known
     if design["type"] == "heat":
         mass = heat_density * math.pi / 4 * (d / 1000) ** 3 * design["length_calibres"]
         return mass, mass, mass
     whole = shell_volume(d, design["length_calibres"])
     if design["type"] == "HVAP":
         core = shell_volume(design["core_diameter_mm"], design["core_length_calibres"])
-        mass = core * core_density + max(0.0, whole - core) * carrier_density
+        mass = known or core * core_density + max(0.0, whole - core) * carrier_density
         return core * core_density, mass, mass
     return whole * steel_density, whole * steel_density, whole * steel_density
 
@@ -104,8 +110,26 @@ def design_warnings(design):
             warnings.append("The tested cores were about 3.3 calibres long, so this is more of a guess")
     return warnings
 
+# the explosive inside, None if there isn't any
+def make_burst(design):
+    filler_kg = design.get("filler_kg", 0)
+    if filler_kg <= 0:
+        return None
+    filler = fillers[design.get("filler", "tnt")]
+    # note: real AP shells had wax mixed into the sensitive ones
+    early = filler["sensitive"] and design["type"] in ["AP", "APC"] and not design.get("waxed", False)
+    return {"filler_kg": filler_kg, "tnt_kg": filler_kg * filler["tnt"], "gurney": filler["gurney"],
+            "case_kg": max(shell_masses(design)[1] - filler_kg, 0.3 * filler_kg), "early": early}
+
 # make the ammo for simulate()
 def design_ammo(design):
+    ammo = shell_ammo(design)
+    burst = make_burst(design)
+    if burst:
+        ammo["burst"] = burst
+    return ammo
+
+def shell_ammo(design):
     d = design["calibre_mm"]
     penetrator_mass, mass, _ = shell_masses(design)
     # measured: 88 mm shell with a windshield and the M79 without one
@@ -124,16 +148,23 @@ def design_ammo(design):
         jet = make_jet(859.05 * size, 114.1 * size, 1.3 * design["cone_mm"])
         return make_ammo(design["velocity"], d, mass, make_warhead(jet, design["standoff_mm"]), 1.05)
     if design["type"] == "HVAP":
-        penetrator = make_shell("HVAP", design["core_diameter_mm"], penetrator_mass)
+        penetrator = make_shell("HVAP", design["core_diameter_mm"], penetrator_mass, design.get("offset", 0.0))
+    elif design["type"] in ["HE", "HESH"]:
+        penetrator = {"type": design["type"], "diameter_mm": d, "mass_kg": mass}
     else:
-        penetrator = make_shell(design["type"], d, mass)
-    return make_ammo(design["velocity"], d, mass, penetrator, form_factor)
+        penetrator = make_shell(design["type"], d, mass, design.get("offset", 0.0))
+    # shells that lose a sabot are smaller when they fly
+    return make_ammo(design["velocity"], design.get("flight_mm", d), mass, penetrator, form_factor)
 
 # mm of armour steel an average shot gets through when it hits straight on
 def steel_penetration(ammo, range_m=0.0):
     p = ammo["penetrator"]
     if p["type"] == "heat":
         return heat_penetration(p["jet"], p["standoff_mm"])
+    if p["type"] == "HE":
+        return blast_depth(ammo["burst"]["tnt_kg"])
+    if p["type"] == "HESH":
+        return squash_depth(p["diameter_mm"])
     v = impact_at(ammo["muzzle_velocity"], range_m, ammo["calibre_mm"], ammo["mass_kg"],
                   ammo["form_factor"], ammo["drag_table"])["velocity"]
     if p["type"] == "rod":

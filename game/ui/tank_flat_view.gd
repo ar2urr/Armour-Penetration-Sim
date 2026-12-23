@@ -19,7 +19,13 @@ var shown = {}
 
 var tank = null
 var result = null
+# what was already broken before the player fires, see tank_state() in damage.gd
+var state = null
 var opacity = 0.25
+# normal is solid from the outside, X-ray shows what is inside
+var solid = true
+# the turret in mm, it flies away when the ammo explodes
+var turret_box = AABB()
 var slow = 1.0
 var time = 0.0
 
@@ -124,9 +130,10 @@ func aim_at(place):
 	var p = (place - size / 2) / zoom + focus
 	aimed.emit(right * p.x - up * p.y + back * 12000, -back)
 
-func show_aim(start, direction):
+func show_aim(start, direction, new_state = null):
 	aim_start = start
 	aim_direction = direction
+	state = new_state
 	result = null
 	set_process(false)
 	redraw()
@@ -136,6 +143,7 @@ func show_aim(start, direction):
 func show_tank(new_tank):
 	tank = new_tank
 	result = null
+	state = null
 	aim_start = null
 	set_process(false)
 	make_shapes()
@@ -146,16 +154,25 @@ func make_shapes():
 	box = Rect2()
 	if tank == null:
 		return
+	turret_box = AABB()
 	for plate in tank["plates"]:
 		add_plate(plate)
+		mark_turret(plate)
+		if plate["where"] == "turret":
+			for p in plate["points"]:
+				turret_box = AABB(p, Vector3.ZERO) if turret_box == AABB() else turret_box.expand(p)
 	for i in range(tank["parts"].size()):
 		add_part(i)
+		mark_turret(tank["parts"][i])
 	for belt in tank["belts"]:
 		add_track(belt)
+	mark_turret({"where": "hull"})
 	for gun in tank["guns"]:
 		add_gun_extras(gun)
+		mark_turret(gun)
 	for i in range(tank["crew"].size()):
 		add_person(i)
+		mark_turret(tank["crew"][i])
 	for i in range(shapes.size()):
 		shapes[i]["number"] = i
 	# with the same depth keep the order
@@ -167,6 +184,13 @@ func make_shapes():
 	for shape in shapes:
 		for p in shape["points"]:
 			box = Rect2(p, Vector2.ZERO) if box.size == Vector2.ZERO and box.position == Vector2.ZERO else box.expand(p)
+
+# all new shapes belong to this thing
+func mark_turret(thing):
+	for i in range(shapes.size() - 1, -1, -1):
+		if shapes[i].has("turret"):
+			break
+		shapes[i]["turret"] = thing["where"] == "turret"
 
 # more can have "part" or "person" and "organ", to change the colour after a hit,
 # and "gap" for lines that are only drawn when there is enough space between them
@@ -227,7 +251,7 @@ func add_cut(plate, color):
 	var n = flat(plate["normal"])
 	# it looks thicker when it is cut at an angle
 	var inward = -n.normalized() * min(plate["mm"] / n.length(), plate["mm"] * 2)
-	add_shape("armour", IN_FRONT, 0, [line[0], line[1], line[1] + inward, line[0] + inward], color, {"plate": "edge"})
+	add_shape("armour", IN_FRONT, 0, [line[0], line[1], line[1] + inward, line[0] + inward], color, {"plate": "edge", "cut": true})
 
 func corners(rect):
 	return [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
@@ -400,14 +424,22 @@ func set_shown(group, on):
 	close_up = false
 	redraw()
 
-# 1 is normal armour, 0 is invisible
+func set_solid(on):
+	solid = on
+	close_up = false
+	redraw()
+
+# 1 is normal armour, 0 is invisible, only for the X-ray mode
 func set_opacity(value):
 	opacity = value
 	redraw()
 
 func is_shown(group):
 	# close up only the people, or everything else is in the way
-	return shown.get(group, true) and (group == "crew" or not close_up)
+	if close_up:
+		return group == "crew"
+	# in normal mode the inside is behind the armour, only the dummies have nothing around them
+	return shown.get(group, true) and (not solid or group in ["armour", "outside", "gun"] or tank["parts"].is_empty())
 
 # --- the shot ---
 
@@ -428,45 +460,59 @@ func _process(delta):
 	if before < TankView.INSIDE_END and time >= TankView.INSIDE_END:
 		# now the parts and people change colour
 		redraw()
-	if time >= (7.0 if result["fire"] or result["exploded"] else TankView.SHOT_END):
+	if time >= TankView.shot_end(result):
 		set_process(false)
+	if result["exploded"] and time >= TankView.INSIDE_END and before < TankView.INSIDE_END + 2.1:
+		# the turret flies
+		redraw()
 	redraw_shot()
 
 # go to the end right away
 func finish_shot():
-	time = 7.0
+	time = TankView.shot_end(result)
 	set_process(false)
 	redraw()
 
 # --- drawing ---
 
 func shape_color(shape):
-	var done = result != null and time >= TankView.INSIDE_END
+	# what is broken now
+	var now = result if result != null and time >= TankView.INSIDE_END else result["before"] if result != null else state
 	var color = shape["color"]
+	var opacity = 1.0 if solid else self.opacity
 	if shape.has("plate"):
 		color.a = {"edge": min(opacity * 3.2, 1.0), "face": opacity, "far": min(opacity * 3.2, 1.0)}[shape["plate"]]
 	elif shape.has("person"):
 		if shape["organ"] < 0:
-			return Color(TankView.STATE_COLORS[result["crew"][shape["person"]] if done else 0], 0.5)
-		if done and result["hurt"][shape["person"]].has(shape["organ"]):
+			return Color(TankView.STATE_COLORS[now["crew"][shape["person"]] if now != null else 0], 0.5)
+		if now != null and now["hurt"][shape["person"]].has(shape["organ"]):
 			return TankView.HIT_COLOR
-	elif done:
+	elif now != null:
 		var broken = 0.0
 		for i in shape.get("parts", [shape["part"]] if shape.has("part") else []):
-			broken = max(broken, result["parts"][i])
-		color = TankView.hit_color(color, broken)
+			broken = max(broken, now["parts"][i])
+		# from the outside broken things are black, in the X-ray picture they are red
+		color = Color(color.darkened(0.6 * broken), color.a) if solid else TankView.hit_color(color, broken)
 	if shape.has("see_through"):
 		# or they hide what is behind them
 		color.a = clamp(opacity * 1.6, 0.12, 1.0)
+	if now != null and solid and (now["exploded"] or now["fire"]):
+		color = color.lerp(Color(0.24, 0.2, 0.17, color.a), 0.8 if now["exploded"] else 0.35)
 	return color
 
 func draw_picture():
 	if fitted:
 		fit()
-	var place = Transform2D(0, Vector2(zoom, zoom), 0, size / 2 - focus * zoom)
+		# or the turret flies out of the picture
+		var share = smoothstep(-0.2, 0.5, TankView.blast_time(result, state, time))
+		zoom *= 1 - 0.35 * share
+		focus.y -= 900 * share
+	var hull_place = Transform2D(0, Vector2(zoom, zoom), 0, size / 2 - focus * zoom)
+	var turret_place = hull_place * turret_flight()
 	for shape in shapes:
-		if not is_shown(shape["group"]):
+		if not is_shown(shape["group"]) or (solid and shape.has("cut")):
 			continue
+		var place = turret_place if shape["turret"] else hull_place
 		var color = shape_color(shape)
 		if color.a < 0.01:
 			continue
@@ -482,16 +528,64 @@ func draw_picture():
 		if shape.get("plate") == "face":
 			# so you can see where one plate ends
 			points.append(points[0])
-			pen.draw_polyline(points, Color(color.darkened(0.35), min(opacity * 1.6, 1.0)), thin())
+			pen.draw_polyline(points, Color(color.darkened(0.25 if solid else 0.35), 1.0 if solid else min(opacity * 1.6, 1.0)), thin())
+
+# the same as in 3D, but flat
+func turret_flight():
+	var since = TankView.blast_time(result, state, time)
+	if since <= 0:
+		return Transform2D.IDENTITY
+	var small = AABB(turret_box.position / 1000, turret_box.size / 1000)
+	var move = TankView.turret_place(small, since)
+	# directions to the side and down in the picture
+	var x = move.basis * right
+	var y = move.basis * -up
+	return Transform2D(flat(x), flat(y), flat(move.origin * 1000))
+
+# hot edge and dark middle where the shells went in
+func draw_holes():
+	var hull_place = Transform2D(0, Vector2(zoom, zoom), 0, size / 2 - focus * zoom)
+	var turret_place = hull_place * turret_flight()
+	for row in TankView.open_holes(tank, result, state, time):
+		var plate = tank["plates"][row[0]["plate"]]
+		# in normal mode the ones on the other side can't be seen
+		if solid and plate["normal"].dot(back) < -0.05:
+			continue
+		var p = (turret_place if plate["where"] == "turret" else hull_place) * flat(row[0]["place"])
+		var wide = max(TankView.hole_radius(row[0]["radius"]) * 1000 * zoom, thin() * 0.75)
+		var heat = min(row[1], 1.0)
+		pen.draw_circle(p, wide + thin() * (1 + 1.5 * heat), Color("2a2624").lerp(Color("ff7a24"), heat))
+		pen.draw_circle(p, wide + thin() * 0.4 * heat, Color("0b0a0a").lerp(Color("ffe9b0"), heat * heat))
+
+func draw_sparks():
+	if time < TankView.FLY_END:
+		return
+	var p = to_screen(result["path"][0][0] + (result["path"][0][1] - result["path"][0][0]).normalized() * 1500)
+	var since = time - TankView.FLY_END
+	if since < 0.7:
+		# sparks fly back to where the shell came from
+		var from = flat(result["path"][0][0] - result["path"][0][1]).normalized()
+		for i in range(18):
+			var way = from.rotated(sin(i * 7.3) * 1.3) * (300 + 700 * fposmod(sin(i * 12.9) * 43.7, 1.0)) * zoom
+			var share = 1 - exp(-since * 5)
+			pen.draw_line(p + way * share * 0.75 + Vector2(0, 500 * since * since * zoom), p + way * share + Vector2(0, 500 * since * since * zoom),
+					Color(Color("ffd890"), 1 - since / 0.7), thin())
 
 func draw_shot():
 	if tank == null:
 		return
+	if not close_up:
+		draw_holes()
 	if result != null and not result["path"].is_empty():
 		var path = result["path"]
 		var a = to_screen(path[0][0])
-		pen.draw_line(a, a.lerp(to_screen(path[0][1]), clamp(time / TankView.FLY_END, 0.0, 1.0)), Color("ffd27a"), thin() * 1.5)
-		if time > TankView.FLY_END:
+		var share = clamp(time / TankView.FLY_END, 0.0, 1.0)
+		var b = to_screen(path[0][1])
+		if not solid or share < 1:
+			# from the outside only the shell with a short trail
+			pen.draw_line(a.lerp(b, max(0.0, share - 0.35)) if solid else a, a.lerp(b, share), Color("ffd27a"), thin() * 1.5)
+		draw_sparks()
+		if time > TankView.FLY_END and not solid:
 			var inside = clamp((time - TankView.FLY_END) / (TankView.INSIDE_END - TankView.FLY_END), 0.0, 1.0)
 			# with big pixels they would cover everything, so show fewer
 			for i in range(0, result["fragments"].size(), 3):
@@ -501,6 +595,7 @@ func draw_shot():
 			if path.size() > 1:
 				var from = to_screen(path[1][0])
 				pen.draw_line(from, from.lerp(to_screen(path[1][1]), inside), Color("fff0c0"), thin() * 1.5)
+		draw_burst()
 		if time > TankView.INSIDE_END:
 			draw_fire()
 	elif result == null and aim_start != null:
@@ -510,10 +605,27 @@ func draw_shot():
 		for arm in [Vector2(16, 0), Vector2(0, 16)]:
 			pen.draw_line(p - arm, p + arm, Color.WHITE, thin())
 
+# a bright ball where the explosive goes off, then some smoke
+func draw_burst():
+	var begin = TankView.burst_time(result)
+	if begin == null or time < begin or (solid and result["burst"]["inside"]):
+		return
+	var p = to_screen(result["burst"]["place"])
+	var wide = TankView.burst_size(result["burst"]) / 2 * zoom
+	var since = time - begin
+	if since < 1.6:
+		pen.draw_circle(p + Vector2(0, -200 * since * zoom), wide * (0.7 + 0.5 * since), Color(0.3, 0.28, 0.26, 0.4 * (1 - since / 1.6)))
+	if since < 0.4:
+		pen.draw_circle(p, wide * (0.4 + 0.6 * sqrt(since / 0.4)), Color(Color("ffb347"), 0.9 * (1 - since / 0.4)))
+		pen.draw_circle(p, wide * 0.5 * sqrt(since / 0.4), Color(Color("fff1c4"), 0.9 * (1 - since / 0.4)))
+
 func draw_fire():
 	var place = TankView.fire_place(tank, result)
-	if place == null or time >= 7.0:
+	if place == null or time >= TankView.FIRE_END:
 		return
+	if solid and turret_box.size.y > 0 and not result["exploded"]:
+		# you can only see what comes out at the top
+		place.y = max(place.y, turret_box.end.y)
 	var p = to_screen(place)
 	for i in range(14):
 		# every flame goes up, gets smaller and turns into smoke

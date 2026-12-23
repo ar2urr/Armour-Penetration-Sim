@@ -29,7 +29,7 @@ func _init():
 	table.add_theme_constant_override("v_separation", 5)
 	lines.add_child(table)
 
-func add_label(parent, text, color = Look.TEXT, font_size = 13):
+func add_label(parent, text, color = Look.TEXT, font_size = 14):
 	var label = Label.new()
 	label.text = text
 	label.add_theme_color_override("font_color", color)

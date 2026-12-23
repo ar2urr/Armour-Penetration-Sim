@@ -3,6 +3,9 @@ extends "res://ui/view.gd"
 
 const Deform = preload("res://ui/deform.gd")
 const Materials = preload("res://solver/materials.gd")
+const GrainShot = preload("res://ui/grain_shot.gd")
+const PAPER = GrainShot.PAPER
+const SHELL_COLORS = {"AP": Color("c3a15c"), "APC": Color("c3a15c"), "HVAP": Color("a9b4bd"), "rod": Color("dfe4e8"), "heat": Color("8f9a5b")}
 
 # when each part of the shot ends, in seconds
 const FLY_END = 0.6
@@ -20,18 +23,35 @@ var time = 0.0
 var zoom = 1.0
 var middle = 0.0
 var labels = []
+var shot = GrainShot.new()
+# the fragments, behind the grains
+var pieces_layer = null
+# the grains fit to this size of the picture
+var made_for = Vector2.ZERO
+
+func _init():
+	super()
+	pieces_layer = Control.new()
+	picture.add_child(pieces_layer)
+	picture.add_child(shot)
+	pieces_layer.draw.connect(func():
+		pen = pieces_layer
+		if grains_shown() and result["perforated"] and time > HOLE_END:
+			draw_fragments(labels[0][-1]["end"], nose_now(labels[0])))
 
 func show_design(new_shell, new_armour, new_angle):
 	shell = new_shell
 	armour = new_armour
 	angle = new_angle
 	result = null
+	shot.clear()
 	set_process(false)
 	redraw()
 
 func show_shot(new_result):
 	result = new_result
 	time = 0.0
+	make_shot()
 	set_process(true)
 
 # change the speed, a shot that is already over is shown again
@@ -55,9 +75,8 @@ func shell_length():
 func shell_width():
 	return shell["rod_diameter_mm"] if shell["type"] == "rod" else shell["calibre_mm"]
 
-func draw_picture():
-	if shell.is_empty():
-		return
+# where everything goes: x of the front of the armour, half of its height, how far it leans and the angle
+func fit():
 	middle = size.y * 0.55
 	# more than 80 degrees doesn't fit on the screen
 	var a = deg_to_rad(min(angle, 80.0))
@@ -74,8 +93,103 @@ func draw_picture():
 	var space = min(front, size.x - front - total * zoom) - 14
 	# leave room above the plates for all the names
 	var half = min((0.34 if armour["layers"].size() < 5 else 0.28) * size.y, space / max(tan(a), 0.01))
-	var lean = half * tan(a)
+	return [front, half, half * tan(a), a]
 
+# --- the shot made of grains, fast mode uses the simple shapes instead ---
+
+func set_fast(on):
+	super(on)
+	if pieces_layer != null:
+		make_shot()
+		redraw()
+
+func grains_shown():
+	return result != null and shot.count > 0
+
+func place_shot(place):
+	shot.position = place
+	shot.scale = Vector2(zoom, -zoom)
+	shot.set_value("clock", time)
+	pieces_layer.queue_redraw()
+
+func make_shot():
+	made_for = size
+	shot.clear()
+	if result == null or not smooth or armour["layers"].is_empty() or size.x < 40 or size.y < 60:
+		return
+	var fitted = fit()
+	var front = fitted[0]
+	var a = fitted[3]
+	var entry = Vector2(front, middle)
+	var plates = make_layers(front, fitted[1], fitted[2], a)
+	var depth = (deepest(plates) - front) / zoom
+	var scene = {"way": Vector2.RIGHT, "radius": hole_radius() / zoom, "pixel": 1 / zoom, "jet": shell["type"] == "heat",
+			"visible": Rect2(-front / zoom, (middle - size.y) / zoom, size.x / zoom, size.y / zoom), "parts": [], "layers": [], "shell": shell_shapes(),
+			"depth": depth, "end": (size.x - front) / zoom if result["perforated"] else depth,
+			"shell_length": shell_length(), "rod_left": 1.0, "bounce": Vector2(sin(a), cos(a)) if result["ricochet"] else Vector2.ZERO,
+			"times": Vector3(FLY_END, HOLE_END, SHOT_END - 0.35)}
+	for i in range(plates.size()):
+		var shape = PackedVector2Array()
+		for p in plates[i]["shape"]:
+			shape.append((p - entry) * Vector2(1, -1) / zoom)
+		scene["parts"].append({"shape": shape, "color": plates[i]["color"],
+				"metal": Materials.materials[plates[i]["layer"]["material"]]["group"] == "metal"})
+		scene["layers"].append({"part": i, "start": (plates[i]["start"] - front) / zoom, "end": (plates[i]["end"] - front) / zoom})
+	if shell["type"] == "rod":
+		scene["rod_left"] = result["residual_length_mm"] / shell["rod_length_mm"] if result["perforated"] else 1.5 * shell["rod_diameter_mm"] / shell["rod_length_mm"]
+	shot.make(scene, result)
+
+# the upper half of every part of the shell: distance behind the tip and distance from the middle, in mm
+func shell_shapes():
+	var length = shell_length()
+	var r = shell_width() / 2.0
+	var kind = {"rod": GrainShot.ROD, "heat": GrainShot.BODY, "HVAP": GrainShot.BODY}.get(shell["type"], GrainShot.SHELL)
+	var color = SHELL_COLORS[shell["type"]]
+	var body = PackedVector2Array([Vector2(length, 0), Vector2(length, r)])
+	var nose = min(length, (2.0 if shell["type"] == "rod" else 1.12) * 2 * r)
+	if shell["type"] == "heat":
+		body.append_array([Vector2(0.45 * length, r), Vector2(0.35 * length, 0.35 * r), Vector2(0, 0.2 * r), Vector2.ZERO])
+	else:
+		for i in range(13):
+			var x = i / 12.0
+			body.append(Vector2(nose * (1 - x), r * (1 - x if shell["type"] == "rod" else sqrt(2.25 - 1.25 * x * x) * 2 - 2)))
+	var shapes = [{"shape": body, "color": color, "kind": kind}]
+	if shell["type"] == "HVAP":
+		# measured from the tip of the core, the body starts further in front
+		var before = gap() / zoom
+		for i in range(body.size()):
+			body[i].x -= before
+		shapes[0]["shape"] = body
+		var core = core_length() / zoom
+		var thin_r = shell["core_diameter_mm"] / 2.0
+		shapes.append({"shape": PackedVector2Array([Vector2.ZERO, Vector2(0.35 * core, thin_r), Vector2(core, thin_r), Vector2(core, 0)]),
+				"color": Color("56616c"), "kind": GrainShot.SHELL})
+	elif shell["type"] == "heat":
+		var cone = shell["cone_mm"] / 2.0
+		var at = 0.48 * length
+		shapes.append({"shape": PackedVector2Array([Vector2(at, cone), Vector2(at + 2.6 * cone, 0), Vector2(at + 3.0 * cone, 0), Vector2(at + 0.4 * cone, cone)]),
+				"color": Color("d9743a"), "kind": kind})
+	elif shell["type"] == "rod":
+		shapes.append({"shape": PackedVector2Array([Vector2(length, r), Vector2(length, 3 * r), Vector2(length - 3 * r, 3 * r), Vector2(length - 6 * r, r)]),
+				"color": color.darkened(0.3), "kind": kind})
+	return shapes
+
+func draw_picture():
+	if shell.is_empty():
+		return
+	var fitted = fit()
+	var front = fitted[0]
+	var half = fitted[1]
+	var lean = fitted[2]
+	var a = fitted[3]
+	pen.draw_rect(Rect2(Vector2.ZERO, size), PAPER)
+	if result != null and made_for != size:
+		make_shot()
+	if grains_shown():
+		pen.draw_line(Vector2(0, middle), Vector2(size.x, middle), Color(Look.LINE, 0.6), thin())
+		labels = [make_layers(front, half, lean, a), half, lean]
+		place_shot(Vector2(front, middle))
+		return
 	pen.draw_line(Vector2(0, middle), Vector2(size.x, middle), Color(Look.LINE, 0.6), thin())
 	var layers = draw_layers(front, half, lean, a)
 	if result != null and time > FLY_END:
@@ -90,8 +204,8 @@ func draw_overlay():
 	if not labels.is_empty():
 		draw_labels(labels[0], labels[1], labels[2])
 
-# draw all the plates and return where each one starts and ends on the line of fire
-func draw_layers(front, half, lean, a):
+# where each plate starts and ends on the line of fire
+func make_layers(front, half, lean, a):
 	var layers = []
 	var x = front
 	for layer in armour["layers"]:
@@ -101,6 +215,10 @@ func draw_layers(front, half, lean, a):
 				Vector2(end - lean, middle + half), Vector2(x - lean, middle + half)])
 		layers.append({"start": x, "end": end, "color": color, "layer": layer, "shape": points})
 		x = end + layer["gap_mm"] / cos(a) * zoom
+	return layers
+
+func draw_layers(front, half, lean, a):
+	var layers = make_layers(front, half, lean, a)
 	if result != null and time > FLY_END:
 		bend_layers(layers, a)
 	for layer in layers:
@@ -138,8 +256,8 @@ func bend_layers(layers, a):
 		layer["shape"] = Deform.bend(layer["shape"], Vector2(0, middle), Vector2.RIGHT, layer["start"], layer["end"], hole_radius(), size,
 				Deform.radius_at(tip, end - layer["start"]), Deform.radius_at(tip, end - layer["end"]))
 
-# x where the hole ends at this moment
-func hole_end(layers):
+# x where the hole ends when everything is over
+func deepest(layers):
 	if layers.is_empty():
 		return size.x
 	var i = result["layers_perforated"]
@@ -150,6 +268,13 @@ func hole_end(layers):
 		if result["ricochet"]:
 			share *= 0.2
 		end = lerp(layers[i]["start"], layers[i]["end"], share)
+	return end
+
+# x where the hole ends at this moment
+func hole_end(layers):
+	var end = deepest(layers)
+	if layers.is_empty():
+		return end
 	var part = clamp((time - FLY_END) / (HOLE_END - FLY_END), 0.0, 1.0)
 	# the part that goes in starts behind the tip of the body around it
 	return Deform.way_in(layers[0]["start"], end, gap(), part)
@@ -211,7 +336,7 @@ func draw_hole(layers, a, half):
 			for piece in Geometry2D.intersect_polygons(layers[i]["shape"], Deform.tunnel(tip, center, Vector2.RIGHT, end, back, 2.5)):
 				fill(piece, Color("d9541e"))
 		for piece in Geometry2D.intersect_polygons(layers[i]["shape"], Deform.tunnel(tip, center, Vector2.RIGHT, end, back)):
-			fill(piece, Look.BACKGROUND)
+			fill(piece, PAPER)
 
 func fill(points, color):
 	# very small shapes can't be drawn
@@ -305,7 +430,7 @@ func draw_shell(nose, turn, left):
 		if p.y < -0.01:
 			points.append(Vector2(p.x, -p.y))
 	points.append(Vector2(-length, r))
-	var color = {"AP": Color("c3a15c"), "APC": Color("c3a15c"), "HVAP": Color("a9b4bd"), "rod": Color("dfe4e8"), "heat": Color("8f9a5b")}[shell["type"]]
+	var color = SHELL_COLORS[shell["type"]]
 	pen.draw_colored_polygon(points, color)
 	if shell["type"] == "HVAP":
 		draw_core(Vector2(-gap(), 0))
