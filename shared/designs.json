@@ -1,0 +1,165 @@
+{
+ "default_shell": {
+  "type": "APC",
+  "calibre_mm": 76.2,
+  "velocity": 792,
+  "length_calibres": 3.0,
+  "windshield": true,
+  "core_diameter_mm": 38,
+  "core_length_calibres": 3.3,
+  "rod_length_mm": 600,
+  "rod_diameter_mm": 25,
+  "rod_material": "tungsten",
+  "cone_mm": 65,
+  "standoff_mm": 150,
+  "build_quality": 85
+ },
+ "shells": {
+  "76 mm APC (Sherman)": {
+   "type": "APC",
+   "calibre_mm": 76.2,
+   "velocity": 792,
+   "length_calibres": 3.05
+  },
+  "88 mm APC (Tiger)": {
+   "type": "APC",
+   "calibre_mm": 88,
+   "velocity": 773,
+   "length_calibres": 2.92,
+   "cone_mm": 75,
+   "core_diameter_mm": 45
+  },
+  "90 mm AP": {
+   "type": "AP",
+   "calibre_mm": 90,
+   "velocity": 853,
+   "length_calibres": 2.92,
+   "windshield": false,
+   "cone_mm": 76,
+   "core_diameter_mm": 47.8
+  },
+  "90 mm tungsten core": {
+   "type": "HVAP",
+   "calibre_mm": 90,
+   "velocity": 1021,
+   "length_calibres": 3.0,
+   "core_diameter_mm": 47.8,
+   "core_length_calibres": 3.31,
+   "windshield": true,
+   "cone_mm": 76
+  },
+  "105 mm HEAT": {
+   "type": "heat",
+   "calibre_mm": 105,
+   "velocity": 1173,
+   "length_calibres": 4.0,
+   "cone_mm": 88,
+   "standoff_mm": 180,
+   "core_diameter_mm": 55
+  },
+  "120 mm tungsten rod": {
+   "type": "rod",
+   "calibre_mm": 120,
+   "velocity": 1650,
+   "rod_length_mm": 600,
+   "rod_diameter_mm": 25,
+   "cone_mm": 100,
+   "core_diameter_mm": 60
+  }
+ },
+ "armours": {
+  "Flat steel plate": {
+   "slope_deg": 0,
+   "layers": [
+    {
+     "material": "armour_steel",
+     "thickness_mm": 80,
+     "gap_mm": 0,
+     "bhn": 260,
+     "cast": false
+    }
+   ]
+  },
+  "Panther front": {
+   "slope_deg": 55,
+   "layers": [
+    {
+     "material": "armour_steel",
+     "thickness_mm": 80,
+     "gap_mm": 0,
+     "bhn": 280,
+     "cast": false
+    }
+   ]
+  },
+  "Tiger front": {
+   "slope_deg": 10,
+   "layers": [
+    {
+     "material": "armour_steel",
+     "thickness_mm": 100,
+     "gap_mm": 0,
+     "bhn": 280,
+     "cast": false
+    }
+   ]
+  },
+  "Spaced steel": {
+   "slope_deg": 30,
+   "layers": [
+    {
+     "material": "armour_steel",
+     "thickness_mm": 20,
+     "gap_mm": 300,
+     "bhn": 260,
+     "cast": false
+    },
+    {
+     "material": "armour_steel",
+     "thickness_mm": 60,
+     "gap_mm": 0,
+     "bhn": 260,
+     "cast": false
+    }
+   ]
+  },
+  "Ceramic and aluminium": {
+   "slope_deg": 0,
+   "layers": [
+    {
+     "material": "alumina",
+     "thickness_mm": 30,
+     "gap_mm": 0,
+     "bhn": 260,
+     "cast": false
+    },
+    {
+     "material": "fibreglass",
+     "thickness_mm": 30,
+     "gap_mm": 0,
+     "bhn": 260,
+     "cast": false
+    },
+    {
+     "material": "aluminium_5083",
+     "thickness_mm": 50,
+     "gap_mm": 0,
+     "bhn": 260,
+     "cast": false
+    }
+   ]
+  },
+  "Bunker wall": {
+   "slope_deg": 0,
+   "layers": [
+    {
+     "material": "reinforced_concrete",
+     "thickness_mm": 1000,
+     "gap_mm": 0,
+     "bhn": 260,
+     "cast": false
+    }
+   ]
+  }
+ }
+}
