@@ -357,6 +357,21 @@ func find_shot(screen, wanted):
 			return result
 	return null
 
+# the cutaway after the ammo exploded
+func check_wreck(cut):
+	var move = func(): return cut.grains.layers[0].material.get_shader_parameter("turret_move")
+	cut.set_time(1.0)
+	cut.move_turret()
+	check("turret is still on the hull", move.call() == Vector2.ZERO)
+	cut.finish_shot()
+	cut.move_turret()
+	var x = cut.flat(cut.turret_box.get_center()).x + move.call().x
+	check("turret lands next to the hull", x < cut.hull_low.x or x > cut.hull_high.x)
+	check("turret lies on its roof", abs(cut.turret_box.get_center().y + move.call().y - cut.turret_box.size.y / 2) < 1)
+	check("turret is upside down", abs(abs(cut.grains.layers[0].material.get_shader_parameter("turret_turn")) - PI) < 0.001)
+	var span = cut.wreck_span()
+	check("everything is in the picture", span.x <= cut.hull_low.x and span.y >= cut.hull_high.x and span.x < x and x < span.y)
+
 func check_modes(screen):
 	var view = screen.view
 	screen.open_tank("t72")
@@ -384,6 +399,7 @@ func check_modes(screen):
 		check("turret is still there", view.lifted["armour"].transform == Transform3D.IDENTITY)
 		view.finish_shot()
 		check("turret is gone", view.lifted["armour"].position.length() > 1 and view.burned > 0.9)
+		check_wreck(screen.cut_view)
 		screen.show_aim()
 		check("tank is new again", view.lifted["armour"].transform == Transform3D.IDENTITY and view.burned == 0.0 and view.armour_material.get_shader_parameter("hole_count") == 0)
 	check("cutaway is empty again", screen.cut_view.result == null)

@@ -70,6 +70,8 @@ On the number screen the nose shape can't be changed. In the pictures, sizes and
 
 The tank pictures, the cutaway (`game/ui/cut_view.gd`) and the shots on the **Fire** and **Design with numbers** screens (`game/ui/grain_shot.gd`) look like the game [Armor Sandbox](https://apps.apple.com/us/app/armor-sandbox-2d-physics/id6821128741), but work in another way. The simulator decides how deep the shell gets, if it breaks or bounces, which fragments fly where, what they hit, and if the ammo burns or explodes. How the grains move, glow and fall, the size of the hole and its rim, and the way the turret flies off are only for looks. The grains don't push each other and don't change the result. The hatches, headlights and the grille over the engine are only for looks too, a shell doesn't notice them.
 
+When the ammo explodes, the cutaway shows what is left of the tank (`wreck()` in `game/ui/grains.gdshaderinc`). The plates of the hull stay where they are, get covered in soot and bend outwards, thin ones more than thick ones. The roof breaks off, small things fall on the floor, the engine and the gearbox stay in place, and the turret flies off in one piece and lands on its roof. In the cutaway it always lands to the left or right of the hull, because the picture is flat. In the 3D picture the roof of the hull stays on. This is for normal ammo fires: when a lot of HE shells go off together, a real hull can be torn apart, and that isn't shown. How far plates bend and how high things fly are my guesses. Ammo and fuel that fly around are in `explode()`.
+
 Steel shells are drawn in a brass colour when fired, because they would be invisible inside steel armour.
 
 ## Godot version

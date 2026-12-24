@@ -4,12 +4,14 @@ extends Node2D
 
 # the same order as in grains.gdshaderinc
 enum {STEEL, PART, CREW, SHELL, AMMO, FUEL, ROD, JET, BODY}
+# what happens to it when the ammo explodes: it stays where it is, breaks off, or flies away with the turret
+enum {STAYS, LOOSE, TURRET}
 const BLOCK = 256
 const WIDTH = 1024
 
 var layers = []
 var luck = RandomNumberGenerator.new()
-# two for every grain: x, y, kind * 64 + size, luck and then its colour and one more number
+# two for every grain: x, y, group * 1024 + kind * 64 + size, luck and then its colour and one more number
 var numbers = PackedColorArray()
 # how many grains there are
 var count = 0
@@ -52,9 +54,9 @@ func clear():
 	numbers = PackedColorArray()
 	finish()
 
-func add(x, y, grain_size, kind, color, more, shade = 0.12):
+func add(x, y, grain_size, kind, color, more, shade = 0.12, group = STAYS):
 	var bright = 1 - shade / 2 + shade * luck.randf()
-	numbers.append(Color(x, y, kind * 64 + min(grain_size * 1.25, 60.0), luck.randf()))
+	numbers.append(Color(x, y, group * 1024 + kind * 64 + min(grain_size * 1.25, 60.0), luck.randf()))
 	numbers.append(Color(color.r * bright, color.g * bright, color.b * bright, more))
 
 # give everything to the graphics card

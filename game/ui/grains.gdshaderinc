@@ -1,5 +1,6 @@
 // moves and heats every grain of the cut-open tank, see cut_view.gd
-// a grain has custom = (x, y, kind * 64 + size, luck) in mm, and color.a = more about it, depends on the kind
+// a grain has custom = (x, y, group * 1024 + kind * 64 + size, luck) in mm, and color.a = more about it, depends on the kind
+// color.a of steel is how thick the plate is in mm + how deep the grain is in it, from 0 to 1
 // the shot starts to touch the armour at (0, 0) and flies along way
 
 // two pixels for every grain, see grains.gd
@@ -31,6 +32,12 @@ uniform float burst_at = 1000.0;
 uniform bool spalled = false;
 // where the ammo explodes and how strong, zero is no explosion
 uniform vec3 blast = vec3(0.0);
+// the hull after the explosion: left, right, floor and roof
+uniform vec4 hull = vec4(0.0);
+// the turret flies away in one piece, see move_turret() in cut_view.gd
+uniform vec2 turret_middle = vec2(0.0);
+uniform vec2 turret_move = vec2(0.0);
+uniform float turret_turn = 0.0;
 uniform bool burning = false;
 // a fire from an earlier shot burns from the beginning
 uniform float burn_start = 1.9;
@@ -55,6 +62,9 @@ const int FUEL = 5;
 const int ROD = 6;
 const int JET = 7;
 const int BODY = 8;
+// the groups, see grains.gd
+const int LOOSE = 1;
+const int TURRET = 2;
 
 void read_grain(int block, int corner, out vec4 custom, out vec4 color) {
 	int at = (block * 256 + corner / 4) * 2;
@@ -100,46 +110,97 @@ vec2 piece_of(vec2 p, float size) {
 	return floor(p / size + wave);
 }
 
-void explode(int kind, vec2 home, float luck, inout vec2 p, inout float heat, inout float fade) {
+// the explosion itself: ammo and fuel fly around, glow and burn up. What happens to the tank is in wreck()
+void explode(vec2 home, float luck, inout vec2 p, inout float heat, inout float fade) {
+	vec2 from = home - blast.xy;
+	float distance_mm = length(from);
+	float t = clock - times.z - distance_mm / 14000.0;
+	if (blast.z <= 0.0 || t <= 0.0) {
+		return;
+	}
+	vec2 piece = piece_of(home, 40.0);
+	vec2 chance = random2(piece);
+	float speed = blast.z * 4200.0 * (0.2 + 1.1 * luck) / (1.0 + pow(distance_mm / 1100.0, 1.6));
+	vec2 middle = (piece + 0.5) * 40.0;
+	vec2 out_way = normalize(middle - blast.xy + chance * 90.0 + vec2(0.0, 60.0));
+	out_way = normalize(out_way + random2(home) * 0.7);
+	float far = speed * flown(t, 1.5);
+	vec2 to = middle + out_way * far - vec2(0.0, 60.0 * t * t * min(1.0, far / 200.0));
+	if (middle.y > ground) {
+		to.y = max(to.y, ground + 5.0);
+	}
+	p = to + turned(p - middle, chance.y * far / 900.0);
+	heat = max(heat, 1.7 * exp(-distance_mm / 4000.0) * exp(-t * 0.42) * (0.75 + 0.25 * luck));
+	// burned up, only some of it stays
+	fade = 1.0 - smoothstep(1.2, 4.0, t + luck) * step(luck, 0.85);
+}
+
+// welded plates hold together, but thin ones bend outwards
+vec2 bulge(vec2 home, float mm, float t) {
+	vec2 from = home - blast.xy;
+	float distance_mm = length(from);
+	return from / max(distance_mm, 1.0) * min(6000.0 / mm, 250.0) * exp(-distance_mm / 1400.0) * (1.0 - exp(-max(t, 0.0) * 6.0));
+}
+
+// things lie on the bent floor of the hull (about 20 mm thick) or on the ground
+float floor_at(float x, float t) {
+	return x > hull.x && x < hull.y ? max(hull.z + bulge(vec2(x, hull.z), 20.0, t).y, ground) : ground;
+}
+
+// a piece that is thrown up, turns over and lands in the hull or next to it
+void throw_piece(bool roof, vec2 home, float t, inout vec2 p) {
+	float size = roof ? 900.0 : 160.0;
+	// the roof only breaks from left to right, so it keeps its thickness
+	vec2 piece = roof ? vec2(floor(home.x / size), 0.0) : piece_of(home, size);
+	vec2 chance = random2(piece + 5.0);
+	vec2 middle = (piece + 0.5) * size;
+	if (roof) {
+		middle.y = hull.w;
+	}
+	float gravity = 5000.0;
+	float up = (roof ? 4500.0 : 1500.0) * (0.75 + 0.25 * chance.y) * blast.z;
+	float air_time = 2.0 * up / gravity;
+	float land_x = middle.x + ((middle.x - blast.x) * 0.9 + chance.x * 900.0) * air_time;
+	if (!roof) {
+		// the walls keep small things inside
+		land_x = clamp(land_x, hull.x + 250.0, hull.y - 250.0);
+	}
+	// they also lie on each other
+	float rest = floor_at(land_x, 1.0) + 60.0 + 80.0 * abs(chance.y);
+	air_time = (up + sqrt(up * up + 2.0 * gravity * max(middle.y - rest, 0.0))) / gravity;
+	float now = min(t, air_time);
+	vec2 to = vec2(mix(middle.x, land_x, now / air_time), middle.y + up * now - gravity / 2.0 * now * now);
+	float turn = roof ? sign(chance.x) * 3.1416 + chance.y * 0.12 : chance.x * 3.0;
+	p = to + turned(p - middle, turn * now / air_time);
+}
+
+// what is left of the tank after the ammo exploded. Only for looks, all sizes and speeds are guesses
+void wreck(int group, int kind, vec2 home, float mm, float luck, inout vec2 p, inout vec3 color, inout float heat) {
 	float since = clock - times.z;
 	if (blast.z <= 0.0 || since <= 0.0) {
 		return;
 	}
-	vec2 from = home - blast.xy;
-	float distance_mm = length(from);
-	bool loose = kind == AMMO || kind == FUEL;
-	float size = loose ? 40.0 : (kind == STEEL ? 260.0 : 140.0);
-	vec2 piece = piece_of(home, size);
-	vec2 chance = random2(piece);
-	float t = since - distance_mm / 14000.0;
-	if (t <= 0.0) {
-		return;
+	float distance_mm = length(home - blast.xy);
+	float t = max(since - distance_mm / 14000.0, 0.0);
+	if (group == TURRET) {
+		p = turret_middle + turret_move + turned(p - turret_middle, turret_turn);
+	} else if (group == LOOSE) {
+		throw_piece(kind == STEEL, home, t, p);
+	} else if (mm > 0.0) {
+		p += bulge(home, mm, t);
 	}
-	float speed = blast.z * (loose ? 4200.0 : 2300.0) * (loose ? 0.2 + 1.1 * luck : 0.55 + 0.45 * chance.x) / (1.0 + pow(distance_mm / 1100.0, 1.6));
-	vec2 middle = (piece + 0.5) * size;
-	vec2 out_way = normalize(middle - blast.xy + chance * 90.0 + vec2(0.0, 60.0));
-	if (loose) {
-		out_way = normalize(out_way + random2(home) * 0.7);
-	}
-	float far = speed * flown(t, 1.5);
-	if (kind != CREW) {
-		vec2 to = middle + out_way * far - vec2(0.0, (loose ? 60.0 : 300.0) * t * t * min(1.0, far / 200.0));
-		if (middle.y > ground) {
-			// pieces lie on the ground and on each other
-			to.y = max(to.y, ground + (loose ? 5.0 : size * (0.3 + 0.9 * abs(chance.x)) * exp(-abs(to.x - blast.x) / 2500.0)));
-		}
-		p = to + turned(p - middle, chance.y * far / 900.0);
-	}
-	heat = max(heat, (loose ? 1.7 : 1.15) * exp(-distance_mm / (loose ? 4000.0 : 1100.0)) * exp(-t * (loose ? 0.42 : 0.34)) * (0.75 + 0.25 * luck));
-	if (loose) {
-		// burned up, only some of it stays
-		fade = 1.0 - smoothstep(1.2, 4.0, t + luck) * step(luck, 0.85);
-	}
+	// soot, with some rust where the paint burned off
+	vec2 spot = random2(piece_of(home, 120.0));
+	vec3 burned = mix(vec3(0.22, 0.2, 0.19), vec3(0.36, 0.25, 0.19), 0.5 + 0.5 * spot.x) * (0.85 + 0.3 * luck);
+	color = mix(color, burned, (0.6 + 0.35 * exp(-distance_mm / 2000.0)) * smoothstep(0.0, 1.2, t));
+	heat = max(heat, 1.1 * exp(-distance_mm / 900.0) * exp(-t * 0.55) * smoothstep(0.0, 0.1, t) * (0.7 + 0.3 * luck));
 }
 
 void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat, out float fade) {
-	int kind = int(floor(custom.z / 64.0));
-	float size = custom.z - float(kind) * 64.0;
+	int group = int(floor(custom.z / 1024.0));
+	float number_z = custom.z - float(group) * 1024.0;
+	int kind = int(floor(number_z / 64.0));
+	float size = number_z - float(kind) * 64.0;
 	float luck = custom.w;
 	vec2 p = custom.xy;
 	vec2 home = p;
@@ -148,6 +209,7 @@ void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat
 	heat = 0.0;
 	fade = 1.0;
 
+	float after = clock - times.z;
 	if (kind == SHELL || kind == ROD || kind == BODY) {
 		// x is the distance behind the tip
 		float a = nose - p.x;
@@ -209,6 +271,10 @@ void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat
 			vec2 local = turned(way * (middle.x - (home.x + middle.x)) + side * b, turn * min(since * 3.0, 1.0) + since * 1.5);
 			p = way * (-shell_length * 0.5) * (1.0 - min(since * 3.0, 1.0)) + bounce * (2600.0 * flown(since, 0.4) + shell_length * 0.5 * min(since * 3.0, 1.0)) + local;
 		}
+		if (blast.z > 0.0 && after > 0.0) {
+			// what is left of the shell falls down
+			p.y = max(floor_at(p.x, after) + 20.0 + 60.0 * luck * luck, p.y - 2500.0 * after * after);
+		}
 		vertex = vertex * size + p;
 		return;
 	}
@@ -227,6 +293,8 @@ void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat
 	float s = abs(b);
 	float where = b < 0.0 ? -1.0 : 1.0;
 	float wide = radius;
+	// dust and pieces that the shell made, they are not part of the tank any more
+	bool free = false;
 	if (kind != STEEL) {
 		wide *= kind == CREW ? 0.6 : 0.9;
 	}
@@ -243,11 +311,13 @@ void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat
 		int number = 0;
 		if (layer_count > 0 && kind == STEEL) {
 			number = int(q);
-			q = fract(q);
 			look = layer_looks[number];
 			exit_at = layer_more[number].x;
 			glow = layer_more[number].y;
 			open_back = look.z > 0.0;
+		}
+		if (kind == STEEL) {
+			q = fract(q);
 		}
 		float share = kind == STEEL ? smoothstep(0.45, 1.0, q) : 0.0;
 		vec2 piece = piece_of(p, radius * 0.75);
@@ -258,6 +328,7 @@ void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat
 		// the back of the plate breaks off in a cone
 		bool chip = plate && open_back && look.z > 0.0 && share > 0.0 && (spalled || a < exit_at + radius) && s < wide * (0.9 + 1.5 * share * look.z * (0.7 + 0.5 * chance.x));
 		bool core = s < wide * (0.62 + 0.25 * luck) && kind != CREW;
+		free = (chip && gone > 0.0) || (core && open > 0.0);
 		if (chip && gone > 0.0) {
 			vec2 middle = (piece + 0.5) * radius * 0.75;
 			float speed = (900.0 + 1500.0 * hot) * (0.55 + 0.45 * chance.y) * (1.0 - 0.45 * s / (wide * 2.5));
@@ -321,7 +392,11 @@ void move_grain(inout vec2 vertex, inout vec4 color, vec4 custom, out float heat
 			fade = 1.0 - smoothstep(times.z, times.z + 0.35, clock);
 		}
 	}
-	explode(kind, home, luck, p, heat, fade);
+	if (kind == AMMO || kind == FUEL) {
+		explode(home, luck, p, heat, fade);
+	} else if (kind != CREW && !free) {
+		wreck(group, kind, home, kind == STEEL ? floor(color.a) : 0.0, luck, p, color.rgb, heat);
+	}
 	if (p.y < ground && home.y > ground) {
 		// a small heap
 		p.y = ground + luck * luck * 70.0;

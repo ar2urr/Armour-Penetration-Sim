@@ -1090,11 +1090,14 @@ func burned_now():
 static func hole_radius(mm):
 	return clamp(mm / 1000, 0.022, 0.12)
 
+# how long the turret is in the air, in seconds
+const TURRET_FLIGHT = 2.0
+
 # when the ammo explodes the turret flies up, turns over and lands next to the tank
 static func turret_place(box, since):
 	if since <= 0 or box.size.y < 0.05:
 		return Transform3D.IDENTITY
-	var share = clamp(since / 2.0, 0.0, 1.0)
+	var share = clamp(since / TURRET_FLIGHT, 0.0, 1.0)
 	var center = box.get_center()
 	# it ends upside down on its roof
 	var land = Vector3(center.x - 1.2, box.size.y / 2, center.z + box.size.z / 2 + 2.6)

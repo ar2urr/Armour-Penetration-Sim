@@ -23,6 +23,12 @@ var right = Vector3.RIGHT
 var across = Vector3.BACK
 var way = Vector2.RIGHT
 var radius = 20.0
+# corners of the hull in the picture, and the turret in mm. Only needed when the ammo explodes
+var hull_low = Vector2.ZERO
+var hull_high = Vector2.ZERO
+var turret_box = AABB()
+# the roof is thin and wide, so it breaks off first
+var loose_roof = "Hull roof"
 # middle of the picture in mm and how many pixels one mm is
 var focus = Vector2.ZERO
 var zoom = 0.5
@@ -76,7 +82,9 @@ func follow():
 	var inside = result["perforated"] or result["spalled"]
 	var wide = max(close, 1500.0) if inside else close
 	if result["exploded"]:
-		wide = 4200.0
+		# the hull and the place where the turret lands have to fit in, and 5 m of air above the ground
+		var span = wreck_span()
+		wide = max((span.y - span.x) * 1.15, 5000.0 * min(size.x, size.y * 2.5) / size.y)
 	var out = smoothstep(TankView.ARMOUR_END - 0.1, TankView.INSIDE_END + 0.3, time)
 	var see = exp(lerp(log(close), log(wide), out))
 	zoom = min(size.x, size.y * (1.5 if not result["exploded"] else 2.5)) / see
@@ -85,8 +93,8 @@ func follow():
 		middle = middle.lerp(way * (depth + wide * 0.22), out)
 	if result["exploded"]:
 		# the ground has to be in the picture
-		var place = flat(TankView.fire_place(tank, result))
-		middle = middle.lerp(Vector2(place.x * 0.6, size.y / zoom / 2 - origin.y - 250), out)
+		var span = wreck_span()
+		middle = middle.lerp(Vector2((span.x + span.y) / 2, size.y / zoom / 2 - origin.y - 250), out)
 	focus = middle
 
 func _gui_input(event):
@@ -180,6 +188,7 @@ func make_grains():
 	origin = result["path"][0][0] + direction * FULL
 	way = Vector2(direction.dot(right), direction.y).normalized()
 	radius = result["hole_mm"]
+	measure_tank()
 	var old = result["before"]
 	for i in range(tank["plates"].size()):
 		add_plate(tank["plates"][i], old["holes"].filter(func(hole): return hole["plate"] == i) if old != null else [])
@@ -190,6 +199,27 @@ func make_grains():
 	add_shell()
 	grains.finish()
 	set_numbers()
+
+# how big the hull and the turret are
+func measure_tank():
+	hull_low = Vector2(1e9, 1e9)
+	hull_high = -hull_low
+	turret_box = AABB()
+	# the hull roof carries the cab, so there it is the roof of the cab
+	loose_roof = "Cab roof" if tank["plates"].any(func(plate): return plate["name"] == "Cab roof") else "Hull roof"
+	var roof = null
+	for plate in tank["plates"]:
+		if plate["name"] == loose_roof:
+			roof = plate["points"][0].y - origin.y
+		if plate["where"] == "turret":
+			for p in plate["points"]:
+				turret_box = AABB(p, Vector3.ZERO) if turret_box == AABB() else turret_box.expand(p)
+		elif plate["where"] == "hull" and not plate["outer"]:
+			for p in cut_plate(plate):
+				hull_low = hull_low.min(p)
+				hull_high = hull_high.max(p)
+	if roof != null:
+		hull_high.y = roof
 
 # tell the shader what happened
 func set_numbers():
@@ -228,7 +258,7 @@ func set_numbers():
 			"end": max(1.0, end), "radius": radius, "hot": hot, "tip": 1.4 if p["type"] in ["rod", "heat"] else 2.6, "bend": bend, "through": result["perforated"] or shot["perforated"] or result["spalled"],
 			"spalled": result["spalled"], "burst_at": burst if burst != null else 1000.0,
 			"shell_length": shell_length(), "rod_left": rod_left(), "bounce": bounce, "shattered": result["shattered"],
-			"blast": blast, "burning": result["fire"], "burn_start": -2.0 if result["before"] != null and result["before"]["fire"] else TankView.INSIDE_END, "ground": -origin.y, "people": PackedVector3Array(TankView.STATE_COLORS.map(func(c): return Vector3(c.r, c.g, c.b)) + [Vector3(0.85, 0.22, 0.14)])}
+			"blast": blast, "hull": Vector4(hull_low.x, hull_high.x, hull_low.y, hull_high.y), "turret_middle": flat(turret_box.get_center()), "burning": result["fire"], "burn_start": -2.0 if result["before"] != null and result["before"]["fire"] else TankView.INSIDE_END, "ground": -origin.y, "people": PackedVector3Array(TankView.STATE_COLORS.map(func(c): return Vector3(c.r, c.g, c.b)) + [Vector3(0.85, 0.22, 0.14)])}
 	for key in values:
 		grains.set_value(key, values[key])
 
@@ -256,12 +286,8 @@ func old_hole(holes, plate, p, share):
 			most = max(most, clamp(2.0 - far, 0.0, 1.0))
 	return most
 
-func add_plate(plate, holes):
-	var n = plate["normal"]
-	var facing = Vector2(n.dot(right), n.y)
-	# the cut goes along this plate, so there is nothing to see
-	if facing.length() < 0.25:
-		return
+# the points where the cut goes through the edges of the plate
+func cut_plate(plate):
 	var cuts = []
 	var points = plate["points"]
 	for i in range(points.size()):
@@ -271,6 +297,15 @@ func add_plate(plate, holes):
 		var b_side = (b - origin).dot(across)
 		if (a_side < 0) != (b_side < 0):
 			cuts.append(flat(a.lerp(b, a_side / (a_side - b_side))))
+	return cuts
+
+func add_plate(plate, holes):
+	var n = plate["normal"]
+	var facing = Vector2(n.dot(right), n.y)
+	# the cut goes along this plate, so there is nothing to see
+	if facing.length() < 0.25:
+		return
+	var cuts = cut_plate(plate)
 	var along = facing.orthogonal().normalized()
 	cuts.sort_custom(func(a, b): return a.dot(along) < b.dot(along))
 	var thick = min(plate["mm"] / facing.length(), plate["mm"] * 2.5)
@@ -278,6 +313,7 @@ func add_plate(plate, holes):
 	# from which side the shell comes
 	var from_front = facing.dot(way) < 0
 	var hole = plate["hole"]
+	var group = Grains.TURRET if plate["where"] == "turret" else Grains.LOOSE if plate["name"] == loose_roof else Grains.STAYS
 	for i in range(0, cuts.size() - 1, 2):
 		var length = cuts[i].distance_to(cuts[i + 1])
 		var s = 0.0
@@ -299,7 +335,7 @@ func add_plate(plate, holes):
 					if gone > 0.93 + 0.07 * grains.luck.randf():
 						continue
 					color = color.lerp(Color("2b2726"), gone * 0.8)
-				grains.add(p.x, p.y, max(step, thick / rows), Grains.STEEL, color, share if from_front else 1 - share)
+				grains.add(p.x, p.y, max(step, thick / rows), Grains.STEEL, color, floor(plate["mm"]) + (share if from_front else 1 - share), 0.12, group)
 
 func plate_color(plate, share):
 	if not plate["composite"] and plate["layers"].is_empty():
@@ -347,6 +383,8 @@ func add_part(part, broken, old):
 	var kind = {"ammo": Grains.AMMO, "fuel": Grains.FUEL}.get(part["kind"], Grains.PART)
 	if part["outside"] and part["kind"] in ["gun", "track", "wheel"]:
 		kind = Grains.STEEL
+	# heavy things stay in the hull
+	var group = Grains.TURRET if part["where"] == "turret" else Grains.STAYS if part["kind"] in ["gun", "engine", "gears", "track", "wheel"] else Grains.LOOSE
 	var step = grain_size(Vector2(clamp(0.0, low, high), clamp(0.0, bottom, top))) if part["kind"] != "track" else 13.0
 	step = clamp(step, 7.0 if smooth else 22.0, 30.0)
 	var round_mm = TankView.main_calibre(tank) * 1250
@@ -359,7 +397,7 @@ func add_part(part, broken, old):
 				if color != null:
 					if old > 0 and grains.luck.randf() < 0.75:
 						color = color.lerp(Color("211c1a"), 0.35 + 0.35 * old)
-					grains.add(x + (grains.luck.randf() - 0.5) * step * 0.3, y + (grains.luck.randf() - 0.5) * step * 0.3, step, kind, color, broken if kind != Grains.STEEL else 0.5, 0.2)
+					grains.add(x + (grains.luck.randf() - 0.5) * step * 0.3, y + (grains.luck.randf() - 0.5) * step * 0.3, step, kind, color, broken if kind != Grains.STEEL else 0.5, 0.2, group)
 			x += step
 		y += step
 
@@ -483,6 +521,41 @@ func fill_shell(kind, length, step, outside, color, empty = 0.0, inside = null):
 			y += step
 		x += step
 
+# --- the wreck ---
+
+# where the turret lands. It is on the same side as in the 3D picture, but this picture is flat,
+# so it has to land next to the hull and not in front of it
+func landing_x():
+	var middle = flat(turret_box.get_center()).x
+	if turret_box.size.y == 0:
+		return middle
+	var half = (abs(right.x) * turret_box.size.x + abs(right.z) * turret_box.size.z) / 2
+	var to = Vector3(-1200, 0, turret_box.size.z / 2 + 2600).dot(right)
+	return hull_high.x + half + 900 if to > 0 else hull_low.x - half - 900
+
+# left and right end of everything that is left of the tank
+func wreck_span():
+	if turret_box.size.y == 0:
+		return Vector2(hull_low.x, hull_high.x)
+	var half = (abs(right.x) * turret_box.size.x + abs(right.z) * turret_box.size.z) / 2
+	return Vector2(min(hull_low.x, landing_x() - half), max(hull_high.x, landing_x() + half))
+
+# how far the turret is away from its place, and how much it has turned
+func move_turret():
+	var since = time - TankView.INSIDE_END
+	var move = Vector2.ZERO
+	var turn = 0.0
+	if result["exploded"] and since > 0 and turret_box.size.y > 0:
+		var share = clamp(since / TankView.TURRET_FLIGHT, 0.0, 1.0)
+		var center = turret_box.get_center()
+		# as high as in the 3D picture, which is in m
+		var place = TankView.turret_place(AABB(turret_box.position / 1000, turret_box.size / 1000), since)
+		move = Vector2((landing_x() - flat(center).x) * share, (place * (center / 1000)).y * 1000 - center.y)
+		# the barrel goes up first, or it would hit the hull
+		turn = PI * share * (1 if right.x >= 0 else -1)
+	grains.set_value("turret_move", move)
+	grains.set_value("turret_turn", turn)
+
 # --- drawing ---
 
 func draw_picture():
@@ -512,6 +585,7 @@ func draw_picture():
 	if floor_y < size.y:
 		pen.draw_rect(Rect2(0, floor_y, size.x, size.y - floor_y), Color("1b1f22"))
 	grains.set_value("clock", time)
+	move_turret()
 
 # the fragments inside, they get slower and colder
 func draw_streaks():
@@ -545,6 +619,12 @@ func draw_pieces(from, to, begin):
 	var share = 1 - exp(-since * 2.6)
 	var hot = exp(-since * 0.9)
 	var color = Color("ff7a2e").lerp(Color("fff1c4"), hot)
+	# they were stuck in the things that are gone after the explosion
+	var seen = 1.0
+	if result["exploded"]:
+		seen = 1 - smoothstep(TankView.INSIDE_END, TankView.INSIDE_END + 0.4, time)
+		if seen <= 0:
+			return
 	# they come out of the back of the armour
 	var back = Vector2.ZERO if of_shell else way * ((result["armour_mm"] if result["spalled"] else result["depth_mm"]) - (result["path"][1][0] - origin).dot(direction))
 	for i in range(from, to, 1 if smooth else 2):
@@ -556,9 +636,9 @@ func draw_pieces(from, to, begin):
 		# a bright piece with a short trail, and a weak line where it went
 		var tip = a.lerp(b, share)
 		var tail = a.lerp(b, max(0.0, share - 0.02 - 0.12 * hot))
-		pen.draw_line(to_screen(a), to_screen(tip), Color(color, 0.03 + 0.09 * hot), thin())
-		pen.draw_line(to_screen(tail), to_screen(tip), Color(color, 0.4 + 0.6 * hot), thin())
-		pen.draw_circle(to_screen(tip), thin() * (1.3 if smooth else 0.6), Color(color, 0.5 + 0.5 * hot))
+		pen.draw_line(to_screen(a), to_screen(tip), Color(color, (0.03 + 0.09 * hot) * seen), thin())
+		pen.draw_line(to_screen(tail), to_screen(tip), Color(color, (0.4 + 0.6 * hot) * seen), thin())
+		pen.draw_circle(to_screen(tip), thin() * (1.3 if smooth else 0.6), Color(color, (0.5 + 0.5 * hot) * seen))
 
 func draw_overlay():
 	write(Vector2(10, 20), "Cut open along the shot", Look.MUTED, 12)
