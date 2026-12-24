@@ -1,6 +1,6 @@
 # 2D picture of a whole tank with everything inside, for fast mode
 # it can be seen from four sides. Drag to move it, scroll to zoom, click to aim
-extends "res://ui/view.gd"
+extends "res://ui/shot_view.gd"
 
 const TankView = preload("res://ui/tank_view.gd")
 const Details = preload("res://ui/tank_details.gd")
@@ -24,7 +24,6 @@ var look = null
 # the small things on the armour, and the tank they belong to
 var details = []
 var details_of = null
-var result = null
 # what was already broken before the player fires, see tank_state() in damage.gd
 var state = null
 var opacity = 0.25
@@ -32,8 +31,6 @@ var opacity = 0.25
 var solid = true
 # the turret in mm, it flies away when the ammo explodes
 var turret_box = AABB()
-var slow = 1.0
-var time = 0.0
 
 # directions in the picture, back points at the player
 var right = Vector3.RIGHT
@@ -56,9 +53,6 @@ func _init():
 		pen = shot_picture
 		draw_shot())
 	set_fast(true)
-
-func _ready():
-	set_process(false)
 
 func redraw():
 	super()
@@ -592,35 +586,26 @@ func is_shown(group):
 
 # --- the shot ---
 
-func set_slow(times):
-	slow = float(times)
-	if result != null:
-		show_shot(result)
-
 func show_shot(new_result):
 	result = new_result
-	time = 0.0
-	set_process(true)
+	play()
 	redraw()
+
+func get_length():
+	return TankView.shot_end(result)
 
 func _process(delta):
 	var before = time
-	time += delta / slow
+	time = min(time + delta / slow, get_length())
 	if before < TankView.INSIDE_END and time >= TankView.INSIDE_END:
 		# now the parts and people change colour
 		redraw()
-	if time >= TankView.shot_end(result):
+	if time >= get_length():
 		set_process(false)
 	if result["exploded"] and time >= TankView.INSIDE_END and before < TankView.INSIDE_END + 2.1:
 		# the turret flies
 		redraw()
 	redraw_shot()
-
-# go to the end right away
-func finish_shot():
-	time = TankView.shot_end(result)
-	set_process(false)
-	redraw()
 
 # --- drawing ---
 

@@ -1,5 +1,5 @@
 # side view of the shell and the armour, drawn to scale
-extends "res://ui/view.gd"
+extends "res://ui/shot_view.gd"
 
 const Deform = preload("res://ui/deform.gd")
 const Materials = preload("res://solver/materials.gd")
@@ -15,10 +15,6 @@ const SHOT_END = 2.8
 var shell = {}
 var armour = {"layers": []}
 var angle = 0.0
-var result = null
-# how many times slower the shot is shown
-var slow = 1
-var time = 0.0
 # pixels per mm and the height of the line of fire
 var zoom = 1.0
 var middle = 0.0
@@ -50,22 +46,11 @@ func show_design(new_shell, new_armour, new_angle):
 
 func show_shot(new_result):
 	result = new_result
-	time = 0.0
 	make_shot()
-	set_process(true)
+	play()
 
-# change the speed, a shot that is already over is shown again
-func set_slow(times):
-	slow = times
-	if result != null and time >= SHOT_END:
-		show_shot(result)
-
-func _process(delta):
-	time += delta / slow
-	if time > SHOT_END:
-		time = SHOT_END
-		set_process(false)
-	redraw()
+func get_length():
+	return SHOT_END
 
 func shell_length():
 	if shell["type"] == "rod":

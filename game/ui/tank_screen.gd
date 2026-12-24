@@ -98,6 +98,7 @@ func _ready():
 	stage.size_flags_vertical = SIZE_EXPAND_FILL
 	stage.clip_contents = true
 	middle.add_child(stage)
+	add_time_bar(middle, func(): return [view, cut_view])
 	for one in [solid_view, flat_view]:
 		one.aimed.connect(aim)
 		one.visible = one == view
@@ -599,6 +600,8 @@ func help_text():
 2. Click on the tank to aim. The shot comes from where you look, so turn the tank first.
 3. Press Fire. The picture below the tank shows it cut open along the shot, click on it to make it big.
 
+Drag the slider under the picture to any moment of the shot. Restart shows it from the start, and you can change the slow motion while it runs.
+
 Single shot: every shot hits a new tank.
 Multiple shots: the damage stays. Break the tracks first, or hit the same place until you get through. Repair makes the tank new again.
 
@@ -606,7 +609,7 @@ The list has simple shells first, then real rounds sorted by gun. Point at the t
 
 Normal shows the tank from the outside, X-ray shows what is inside. Click on someone in the crew list to see them up close.
 
-Keys: F fire, M single or multiple shots, R repair, X normal or X-ray, C cutaway, 1 to 5 look from another side"""
+Keys: F fire, M single or multiple shots, R repair, X normal or X-ray, C cutaway, 1 to 5 look from another side, T restart the shot, P pause"""
 
 # shows everyone in the tank, and after a shot what happened to them
 func show_crew(result):
@@ -733,10 +736,8 @@ func count_chance(shoot, count_out = true):
 	chance_label.text = "The same shot fired %d times" % count
 
 func set_slow(times):
-	solid_view.slow = float(times)
-	flat_view.slow = float(times)
-	view.set_slow(times)
-	cut_view.set_slow(times)
+	for one in [solid_view, flat_view, cut_view]:
+		one.set_slow(times)
 
 # fast mode has a 2D picture instead of the 3D model
 func set_fast(on):
@@ -757,7 +758,9 @@ func set_fast(on):
 	else:
 		view.show_aim(start, direction, damage)
 		view.show_shot(result)
-		view.finish_shot()
+		# go on at the same moment
+		view.paused = old.paused
+		view.set_time(old.time)
 	# don't keep both of them in memory
 	old.show_tank(null)
 	place_cut(cut_big)

@@ -3,6 +3,7 @@ extends PanelContainer
 
 const Look = preload("res://ui/look.gd")
 const Materials = preload("res://solver/materials.gd")
+const TimeBar = preload("res://ui/time_bar.gd")
 
 # ready made designs, like {"shells": {name: design}, "armours": {name: design}}
 var designs = {}
@@ -13,6 +14,8 @@ var save_path = ""
 var menus = {}
 var names = {}
 var delete_buttons = {}
+# only on the screens that show a shot
+var time_bar = null
 
 # every screen has its own version of these
 func design_changed():
@@ -39,6 +42,12 @@ func press_key(key):
 	var button = get("fire_button")
 	if key == KEY_F and button != null and not button.disabled:
 		button.pressed.emit()
+		return true
+	if time_bar != null and time_bar.can_play() and key in [KEY_T, KEY_P]:
+		if key == KEY_T:
+			time_bar.restart()
+		else:
+			time_bar.switch_pause()
 		return true
 	return false
 
@@ -170,10 +179,15 @@ func add_slow_buttons(parent, view):
 	var options = []
 	for times in [1, 5, 10, 20, 30]:
 		options.append(["Off" if times == 1 else "%dx" % times, times,
-				"Normal speed" if times == 1 else "%d times slower. After a shot this shows it again." % times])
+				"Normal speed" if times == 1 else "%d times slower, also during a shot. When it is over this shows it again." % times])
 	var buttons = add_switch(row, options, func(times): view.set_slow(times), 1)
 	buttons[1].get_parent().size_flags_horizontal = SIZE_EXPAND_FILL
 	return row
+
+# restart, pause and the slider for the time, get_views gives the pictures of the shot
+func add_time_bar(parent, get_views):
+	time_bar = TimeBar.new(get_views)
+	parent.add_child(time_bar)
 
 func clear(node):
 	for child in node.get_children():

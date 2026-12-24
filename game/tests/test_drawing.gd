@@ -239,6 +239,17 @@ func run():
 		check("shot is over", view.time == view.SHOT_END and not view.is_processing())
 		view.set_slow(10)
 		check("same shot again", view.time == 0 and view.is_processing() and view.result == old)
+		# the bar under the picture
+		var bar = (fire if view == fire.view else game.number_screen).time_bar
+		view._process(4.0)
+		view.set_slow(20)
+		check("another speed goes on", near(view.time, 0.4, 0.0001))
+		bar.slider.value = 2.0
+		check("slider goes to any moment", near(view.time, 2.0, 0.0001) and view.is_processing())
+		bar.switch_pause()
+		check("paused", view.paused and not view.is_processing())
+		bar.restart()
+		check("restart", view.time == 0 and view.is_processing() and view.result == old)
 		view.set_slow(1)
 	fire.shot["aim_y"] = 900.0
 	fire.design_changed()

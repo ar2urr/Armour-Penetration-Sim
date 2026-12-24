@@ -83,6 +83,7 @@ func make_middle(parent):
 	drawing.custom_minimum_size = Vector2(500, 300)
 	drawing.clip_contents = true
 	list.add_child(drawing)
+	add_time_bar(list, func(): return [drawing])
 
 	var controls = PanelContainer.new()
 	list.add_child(controls)

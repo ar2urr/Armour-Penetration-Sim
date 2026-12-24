@@ -51,6 +51,7 @@ func _ready():
 	list.move_child(list.get_child(-1), fire_button.get_index())
 	view.aimed.connect(func(height): aim_number.value = round(height))
 	middle.add_child(view)
+	add_time_bar(middle, func(): return [view])
 	results = Results.new()
 	results.custom_minimum_size.y = 250
 	middle.add_child(results)
@@ -60,7 +61,7 @@ func help_text():
 
 1. Click in the picture where the shell should hit, or use the sliders for the distance and the angle.
 2. Press Fire (F). Below you see what happened to every layer, and how often this shot gets through.
-3. Pick a slow motion speed to watch it again."""
+3. Drag the slider under the picture to any moment of the shot. Restart (T) shows it from the start, Pause (P) stops it, and you can change the slow motion at any time."""
 
 func set_fast(on):
 	view.set_fast(on)

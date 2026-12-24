@@ -177,6 +177,120 @@ func check_looks(screen, view):
 	view._process(1.5)
 	check("stays closed when it is stopped", not view.result["perforated"] and view.window_size() == 0 and view.sign_text.visible and view.sign_text.text in ["Stopped", "Bounced off"])
 
+# restart, pause and the slider, the tank and the cutaway always show the same moment
+func check_time(screen, view):
+	var bar = screen.time_bar
+	var cut = screen.cut_view
+	var same = func(): return abs(view.time - cut.time) < 0.0001
+	screen.set_slow(1)
+	screen.open_tank("t34")
+	screen.open_shell("88 mm APC (Tiger I)")
+	bar.show_time()
+	check("nothing to play before a shot", bar.restart_button.disabled and bar.pause_button.disabled and not bar.slider.editable and not screen.press_key(KEY_T))
+	screen.aim(screen.tank["crew"][0]["center"] - Vector3(0, 0, 12000), Vector3(0, 0, 1))
+	screen.fire()
+	var result = view.result
+	var count = screen.shots.size()
+	for one in [view, cut]:
+		one._process(1.0)
+	bar.show_time()
+	check("slider moves with the shot", abs(bar.slider.value - 1.0) < 0.011 and bar.pause_button.text == "Pause" and bar.slider.max_value == view.get_length() and same.call())
+	# another speed in the middle of the shot
+	screen.set_slow(10)
+	check("goes on at the same moment", abs(view.time - 1.0) < 0.0001 and same.call())
+	for one in [view, cut]:
+		one._process(1.0)
+	check("but slower", abs(view.time - 1.1) < 0.0001 and same.call())
+	screen.press_key(KEY_P)
+	check("paused", view.paused and cut.paused and not cut.is_processing() and bar.pause_button.text == "Play")
+	if view.is_processing():
+		view._process(1.0)
+	check("time stands still", abs(view.time - 1.1) < 0.0001)
+	# back and forward with the slider
+	for time in [2.5, 0.2, 1.7, 3.0]:
+		bar.slider.value = time
+		check("jumps to %.1f" % time, abs(view.time - time) < 0.0001 and same.call() and view.paused)
+	bar.pause_button.pressed.emit()
+	check("goes on", not view.paused and view.is_processing() and cut.is_processing())
+	bar.start_drag()
+	bar.slider.value = 0.7
+	check("waits while dragging", view.paused and cut.paused)
+	bar.end_drag()
+	check("goes on after dragging", not view.paused and abs(view.time - 0.7) < 0.0001)
+	bar.restart_button.pressed.emit()
+	check("the same shot from the start", view.time == 0 and cut.time == 0 and view.result == result and cut.result == result and view.is_processing() and screen.shots.size() == count)
+	view.finish_shot()
+	cut.finish_shot()
+	bar.show_time()
+	check("it is over", bar.is_over() and bar.pause_button.text == "Play" and not cut.is_processing())
+	bar.slider.value = 1.4
+	check("stays at the moment you choose", view.paused and abs(view.time - 1.4) < 0.0001 and same.call())
+	screen.set_slow(5)
+	check("the speed doesn't start a paused shot", view.paused and abs(view.time - 1.4) < 0.0001)
+	screen.press_key(KEY_T)
+	check("restart with a key", view.time == 0 and not view.paused)
+	view.finish_shot()
+	cut.finish_shot()
+	bar.switch_pause()
+	check("play after the end is a restart", view.time == 0 and cut.time == 0 and not view.paused)
+	bar.set_paused(true)
+	screen.fire()
+	check("a new shot is never paused", not view.paused and not cut.paused and view.time == 0)
+	screen.set_slow(1)
+	view.finish_shot()
+	cut.finish_shot()
+
+# smoke and sparks of the 3D picture fit to every moment
+func check_effects(screen):
+	var view = screen.solid_view
+	screen.fire()
+	view.set_time(0.3)
+	check("no sparks in the air", view.effects.get_child_count() == 0)
+	view.set_time(0.8)
+	var sparks = view.effects.get_children().filter(func(child): return child is CPUParticles3D)
+	check("sparks after the hit", sparks.size() == 3)
+	var seeds = sparks.map(func(one): return one.seed)
+	view.set_paused(true)
+	for i in range(4):
+		view._process(0.1)
+	check("smoke stands still", sparks.all(func(one): return one.speed_scale == 0) and not view.is_processing())
+	view.set_slow(5)
+	view.set_paused(false)
+	check("slow smoke", sparks.all(func(one): return abs(one.speed_scale - 0.2) < 0.001))
+	view.set_slow(1)
+	view.set_time(0.9)
+	check("the same sparks again", view.effects.get_children().filter(func(child): return child is CPUParticles3D).slice(0, 3).map(func(one): return one.seed) == seeds)
+	# the fire goes up from the tank, also after a jump while it is paused
+	var result = null
+	for i in range(200):
+		screen.fire()
+		result = view.result
+		if result["fire"] or result["exploded"]:
+			break
+	screen.run_number += 1
+	view.set_paused(true)
+	view.set_time(5.0)
+	await process_frame
+	await process_frame
+	var flames = view.effects.get_children().filter(func(child): return child is CPUParticles3D and not child.one_shot)
+	check("fire after a jump", flames.size() == 2 and flames.all(func(one): return one.speed_scale == 0))
+	# without a window Godot never moves them
+	if DisplayServer.get_name() != "headless":
+		check("it goes up", flames.all(func(one): return one.capture_aabb().size.y > 0.8 and one.capture_aabb().position.y > -2))
+	view.finish_shot()
+	check("nothing is left at the end", view.effects.get_child_count() == 0)
+
+# fast mode goes on at the same moment
+func check_switch(main, screen):
+	screen.fire()
+	screen.time_bar.set_paused(true)
+	screen.time_bar.go_to(1.2)
+	for on in [false, true]:
+		main.set_fast(on)
+		check("same moment in the other picture", abs(screen.view.time - 1.2) < 0.0001 and abs(screen.cut_view.time - 1.2) < 0.0001 and screen.view.paused and screen.cut_view.paused)
+	screen.view.finish_shot()
+	screen.cut_view.finish_shot()
+
 func check_menus(main, screen):
 	var menu = screen.tank_menu
 	check("all tanks are in the menu", menu.rows.filter(func(row): return row.has("value")).size() == screen.data["tanks"].size())
@@ -347,6 +461,8 @@ func run():
 	check_explosives(screen)
 	check_many_shots(screen, screen.view)
 	check_looks(screen, screen.view)
+	check_time(screen, screen.view)
+	await check_effects(screen)
 	check_menus(main, screen)
 
 	# clicking on the tank aims at it
@@ -446,6 +562,8 @@ func run():
 	# the shot is still there after switching
 	screen.open_tank("sherman")
 	check_many_shots(screen, flat)
+	check_time(screen, flat)
+	check_switch(main, screen)
 	screen.open_tank("sherman")
 	screen.set_keep(true)
 	screen.fire()

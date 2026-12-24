@@ -59,6 +59,11 @@ var solid = true
 var slow = 1.0
 var time = 0.0
 var playing = false
+var paused = false
+# new smoke and sparks that are not in the picture yet
+var waiting = []
+# the same smoke and sparks again when the player goes back
+var luck = 0
 var armour_material
 # the turret is separate in every group, so it can fly away
 var lifted = {}
@@ -893,51 +898,97 @@ func set_opacity(new_value):
 
 # --- the shot ---
 
-func set_slow(times):
-	slow = float(times)
-	if result != null:
-		show_shot(result)
+# the same functions as in shot_view.gd
+
+func get_length():
+	return shot_end(result)
+
+func can_play():
+	return result != null
 
 func show_shot(new_result):
-	stop_shot()
 	result = new_result
-	time = 0.0
+	luck = randi()
+	restart()
+
+func restart():
 	follow = true
-	playing = true
+	paused = false
+	set_time(0.0)
+
+# go to any moment, back or forward
+func set_time(new_time):
+	if not can_play():
+		return
+	stop_shot()
+	time = clamp(new_time, 0.0, get_length())
+	playing = time < get_length()
+	if playing:
+		start_between(-1.0, time, true)
 	show_damage()
-	set_process(true)
+	move_effects()
+	place_camera()
+	set_process(playing)
+
+func set_paused(on):
+	paused = on
+	set_speeds()
+	set_process(playing)
+
+# a shot that is not over goes on with the new speed, one that is over is shown again
+func set_slow(times):
+	slow = float(times)
+	set_speeds()
+	if can_play() and time >= get_length():
+		restart()
 
 func stop_shot():
 	playing = false
 	set_process(false)
+	# right away, or new smoke in the same frame would not be drawn
 	for child in effects.get_children():
-		effects.remove_child(child)
-		child.queue_free()
+		child.free()
+
+# go to the end right away
+func finish_shot():
+	set_time(get_length())
 
 func _process(delta):
 	if not playing:
 		return
+	if paused:
+		# once more, for the smoke
+		redraw()
+		set_process(false)
+		return
 	var before = time
-	time += delta / slow
-	if before < FLY_END and time >= FLY_END:
-		start_sparks()
-	var burst = burst_time(result)
-	if burst != null and before < burst and time >= burst:
-		start_burst()
-	if before < INSIDE_END and time >= INSIDE_END:
-		start_effects()
+	time = min(time + delta / slow, get_length())
+	start_between(before, time, false)
 	show_damage()
 	move_effects()
 	place_camera()
-	if time >= shot_end(result):
+	if time >= get_length():
 		stop_shot()
 
-# go to the end right away
-func finish_shot():
-	stop_shot()
-	time = shot_end(result)
-	show_damage()
-	place_camera()
+# the smoke and sparks that start between two moments
+# after a jump they have to look like they started long ago
+func start_between(before, now, jump):
+	for row in [[FLY_END, start_sparks], [burst_time(result), start_burst], [INSIDE_END, start_effects]]:
+		if row[0] == null or before >= row[0] or now < row[0]:
+			continue
+		row[1].call()
+		# Godot starts them as soon as they are added, so everything has to be ready before
+		for particles in waiting:
+			effects.add_child(particles)
+			if jump and now > row[0]:
+				particles.request_particles_process(now - row[0])
+		waiting = []
+	set_speeds()
+
+func set_speeds():
+	for child in effects.get_children():
+		if child is CPUParticles3D:
+			child.speed_scale = 0.0 if paused else 1 / slow
 
 # --- what is broken at this moment ---
 
@@ -1364,7 +1415,7 @@ static func soft_circle():
 	circle = texture
 	return texture
 
-# starts right away, everything else can be changed after
+# starts in start_between(), everything else can be changed before
 func make_particles(color, lifetime, radius, amount):
 	var particles = CPUParticles3D.new()
 	var mesh = SphereMesh.new()
@@ -1378,8 +1429,10 @@ func make_particles(color, lifetime, radius, amount):
 	particles.lifetime = lifetime
 	particles.scale_amount_min = 0.4
 	particles.scale_amount_max = 1.2
-	particles.speed_scale = 1 / slow
-	effects.add_child(particles)
+	# the same ones every time this shot is shown
+	particles.use_fixed_seed = true
+	particles.seed = luck + effects.get_child_count() + waiting.size()
+	waiting.append(particles)
 	return particles
 
 # where the shell hits the armour

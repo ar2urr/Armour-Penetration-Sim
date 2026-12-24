@@ -2,7 +2,7 @@
 # the shot always comes from the left (or from above). Click to make it bigger, drag to move, scroll to zoom
 # how deep the shell goes, what breaks and where the fragments fly comes from the simulator,
 # how the grains move and glow on the way is only for looks (grains.gdshaderinc)
-extends "res://ui/view.gd"
+extends "res://ui/shot_view.gd"
 
 const Deform = preload("res://ui/deform.gd")
 const TankView = preload("res://ui/tank_view.gd")
@@ -17,9 +17,6 @@ var grains = Grains.new()
 var streaks = Control.new()
 
 var tank = null
-var result = null
-var time = 0.0
-var slow = 1.0
 # where the shell touches the tank, the directions of the picture in the tank, and the shot in the picture
 var origin = Vector3.ZERO
 var right = Vector3.RIGHT
@@ -42,16 +39,16 @@ func _init():
 		draw_streaks())
 	tooltip_text = "The tank cut open along the shot. Click to make it bigger or smaller, drag to move, scroll to zoom"
 
-func _ready():
-	set_process(false)
-
 func set_fast(on):
 	super(on)
 	grains.set_glow(not on)
 	if result != null and not result["path"].is_empty():
 		# other grains
+		var now = time
+		var stopped = paused
 		show_shot(tank, ammo, direction, result)
-		finish_shot()
+		paused = stopped
+		set_time(now)
 
 func redraw():
 	super()
@@ -135,40 +132,30 @@ func show_shot(new_tank, new_ammo, new_direction, new_result):
 	ammo = new_ammo
 	direction = new_direction.normalized()
 	result = new_result
-	time = 0.0
 	follows = true
 	set_process(false)
-	if result["path"].is_empty():
+	if not can_play():
 		return
 	make_grains()
-	set_process(true)
+	play()
 	redraw()
+
+# a shot that misses has nothing to show here
+func can_play():
+	return result != null and not result["path"].is_empty()
+
+func get_length():
+	return TankView.shot_end(result)
+
+func restart():
+	follows = true
+	super()
 
 func clear_shot():
 	result = null
 	tank = null
 	set_process(false)
 	grains.clear()
-	redraw()
-
-func set_slow(times):
-	slow = float(times)
-	if result != null and not result["path"].is_empty():
-		time = 0.0
-		follows = true
-		set_process(true)
-
-func _process(delta):
-	time += delta / slow
-	if time >= TankView.shot_end(result):
-		time = TankView.shot_end(result)
-		set_process(false)
-	redraw()
-
-# go to the end right away
-func finish_shot():
-	time = TankView.shot_end(result)
-	set_process(false)
 	redraw()
 
 # --- making the grains ---
