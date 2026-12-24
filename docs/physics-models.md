@@ -309,18 +309,20 @@ How a row becomes a shell:
 - Values that were added to the file later have their own source in the `notes` column. For the 125 mm rods the weight without the sabot is used for the rod, which still includes the fins.
 - Tandem HEAT warheads only differ from normal ones against [reactive armour](#reactive-armour).
 
-What explosives do (`blast.py`, `damage.py`):
+What explosives do (`blast.py`, `fillers.py`, `damage.py`):
 
 | Part | Where it comes from |
 |---|---|
-| Strength compared to TNT, speed of the pieces | `fillers.csv`. A missing Gurney speed is the detonation speed divided by 2.97, six mixtures without any strength have a typical one |
+| Strength compared to TNT, speed of the pieces | `fillers.csv`. A missing Gurney speed is the detonation speed divided by 2.97, six mixtures without any strength have a typical one. Blast, fragments, crew wounds, outside parts and the drawn flash all use this TNT mass |
 | Speed of the pieces of the shell | Gurney equation for a tube |
 | Size of the pieces | Mott's rule for thicker walls, set to give about 2000 pieces for a 155 mm shell. At most 80 are followed |
 | Shock wave | Sadovsky's formula for open air |
 | Pressure that stays in the tank | Common formula for closed rooms with the free space of each tank, see [Tanks](#tanks). Test stands have 8 m³ (a **guess**) |
 | Pressure that wounds | Rough limits: 100, 500 and 1000 kPa for the short shock wave, 100, 200 and 400 kPa for pressure that stays |
 | Filled AP shells | Explode 0.3-1.5 m behind the armour if it was at least 0.2 calibres thick. One that broke up goes off right behind the armour with half of its strength. All **guesses** |
-| Sensitive explosives in AP shells | Go off on the armour. Real shells had wax mixed in, so this only happens when you choose another explosive |
+| Impact on an AP filling | `impact_test_pct_tnt` from the file (TNT = 100, higher needs a harder hit). The hit is harder when the shell is faster and the plate is thicker. Turning the test figure into a speed, and the 0.55 / 0.45 mix of speed and plate, are **guesses**. Wax still stops this, as on the real rounds. A missing impact figure uses the rifle-bullet column or the game rating, and is marked guessed |
+| Heat of an AP filling | The filling starts at 20 °C. It only gets a share of the heat from the stop, because it sits inside the steel. That share is a **guess**. The hole temperature in `impact.py` is the armour skin and is not used as the filling temperature. The filling then goes off if it reaches `explosion_temperature_c` from the file. Ammonium nitrate is listed as giving no explosion in that test, so heat alone does not set it off. A missing temperature is treated as TNT and marked guessed |
+| Fire and stored ammo | A fire heats the stored ammo a step each shot. The tank's own filling is not known, so TNT's 475 °C is used. The fire temperature and the share each shot are **guesses** |
 | HE | Explodes on the first thing it touches. Breaks 22 mm of steel for 1 kg of TNT, growing with the cube root, and tracks within 60 cm. **Guesses** |
 | HESH | Breaks pieces off the back of one solid plate up to 1.3 calibres thick. Skirts, wheels and layered armour stop it. The size and speed of the pieces are **guesses** |
 

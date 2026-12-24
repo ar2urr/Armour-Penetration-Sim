@@ -5,7 +5,11 @@
   "gurney": 2440,
   "use": "Standard shell and bomb filler; reference explosive for TNT equivalence",
   "sensitive": false,
-  "guessed": []
+  "guessed": [],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "rdx": {
   "name": "RDX (hexogen, cyclonite)",
@@ -13,7 +17,11 @@
   "gurney": 2830,
   "use": "Booster, filler in mixtures (Comp B, A-3, C-4), German PzGr.39/42 filler as RDX/wax",
   "sensitive": true,
-  "guessed": []
+  "guessed": [],
+  "impact": 57.0,
+  "impact_speed": 598.5,
+  "explosion_c": 260.0,
+  "no_heat": false
  },
  "hmx": {
   "name": "HMX (octogen)",
@@ -21,7 +29,13 @@
   "gurney": 2970,
   "use": "Modern warhead fillers and mixtures (Octol, OKFOL)",
   "sensitive": false,
-  "guessed": []
+  "guessed": [
+   "impact"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 327.0,
+  "no_heat": false
  },
  "petn": {
   "name": "PETN (penthrite)",
@@ -29,7 +43,11 @@
   "gurney": 2930,
   "use": "Booster and detonating cord; filler in Pentolite, Semtex",
   "sensitive": true,
-  "guessed": []
+  "guessed": [],
+  "impact": 43.0,
+  "impact_speed": 451.5,
+  "explosion_c": 215.0,
+  "no_heat": false
  },
  "tetryl": {
   "name": "Tetryl",
@@ -37,7 +55,11 @@
   "gurney": 2500,
   "use": "Booster and early shell filler",
   "sensitive": true,
-  "guessed": []
+  "guessed": [],
+  "impact": 57.0,
+  "impact_speed": 598.5,
+  "explosion_c": 257.0,
+  "no_heat": false
  },
  "picric_acid": {
   "name": "Picric acid (TNP, lyddite, melinite, shimose)",
@@ -46,8 +68,14 @@
   "use": "WWI/WWII shell filler (British lyddite, French melinite, Japanese shimose)",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "explosive_d": {
   "name": "Ammonium picrate (Explosive D, Dunnite)",
@@ -57,7 +85,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 121.0,
+  "impact_speed": 1270.5,
+  "explosion_c": 318.0,
+  "no_heat": false
  },
  "tnb": {
   "name": "1,3,5-Trinitrobenzene",
@@ -66,8 +98,14 @@
   "use": "Shell filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "tatb": {
   "name": "TATB (triaminotrinitrobenzene)",
@@ -77,7 +115,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 79.0,
+  "impact_speed": 829.5,
+  "explosion_c": 520.0,
+  "no_heat": false
  },
  "hns": {
   "name": "Hexanitrostilbene",
@@ -86,8 +128,13 @@
   "use": "Heat-resistant booster",
   "sensitive": true,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "temperature"
+  ],
+  "impact": 50.0,
+  "impact_speed": 525.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "nitroguanidine": {
   "name": "Nitroguanidine",
@@ -97,7 +144,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 47.0,
+  "impact_speed": 493.5,
+  "explosion_c": 275.0,
+  "no_heat": false
  },
  "edna": {
   "name": "Ethylenedinitramine (EDNA, Haleite)",
@@ -107,7 +158,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 48.0,
+  "impact_speed": 504.0,
+  "explosion_c": 190.0,
+  "no_heat": false
  },
  "nitroglycerin": {
   "name": "Nitroglycerin",
@@ -117,7 +172,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 7.0,
+  "impact_speed": 73.5,
+  "explosion_c": 222.0,
+  "no_heat": false
  },
  "nitrocellulose": {
   "name": "Nitrocellulose (guncotton, 13.3-13.5% N)",
@@ -127,7 +186,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 21.0,
+  "impact_speed": 220.5,
+  "explosion_c": 230.0,
+  "no_heat": false
  },
  "egdn": {
   "name": "Ethylene glycol dinitrate (nitroglycol)",
@@ -136,8 +199,14 @@
   "use": "Low-freezing dynamites",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "degdn": {
   "name": "Diethylene glycol dinitrate",
@@ -146,8 +215,13 @@
   "use": "German WWII propellants (Digl.)",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 237.0,
+  "no_heat": false
  },
  "nitromethane": {
   "name": "Nitromethane",
@@ -156,8 +230,14 @@
   "use": "Liquid explosive, racing fuel",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "composition_b": {
   "name": "Composition B (RDX/TNT/wax 63/36/1)",
@@ -165,7 +245,11 @@
   "gurney": 2700,
   "use": "Common HE and HEAT shell filler (e.g. 105 mm M456)",
   "sensitive": false,
-  "guessed": []
+  "guessed": [],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 278.0,
+  "no_heat": false
  },
  "composition_a3": {
   "name": "Composition A-3 (RDX/wax)",
@@ -175,7 +259,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 125.0,
+  "impact_speed": 1312.5,
+  "explosion_c": 250.0,
+  "no_heat": false
  },
  "composition_a5": {
   "name": "Composition A-5 (98% RDX, 2% stearic acid)",
@@ -184,8 +272,14 @@
   "use": "Pressed filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "composition_c3": {
   "name": "Composition C-3",
@@ -193,7 +287,11 @@
   "gurney": 2680,
   "use": "Plastic demolition explosive",
   "sensitive": false,
-  "guessed": []
+  "guessed": [],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 280.0,
+  "no_heat": false
  },
  "composition_c4": {
   "name": "Composition C-4 (91% RDX)",
@@ -203,7 +301,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 263.0,
+  "no_heat": false
  },
  "cyclotol_75_25": {
   "name": "Cyclotol 75/25 (RDX/TNT)",
@@ -212,8 +314,14 @@
   "use": "Shell and bomb filler",
   "sensitive": false,
   "guessed": [
-   "strength"
-  ]
+   "strength",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "octol_75_25": {
   "name": "Octol 75/25 (HMX/TNT)",
@@ -223,7 +331,11 @@
   "sensitive": false,
   "guessed": [
    "strength"
-  ]
+  ],
+  "impact": 170.0,
+  "impact_speed": 1785.0,
+  "explosion_c": 350.0,
+  "no_heat": false
  },
  "octol_70_30": {
   "name": "Octol 70/30 (HMX/TNT)",
@@ -234,7 +346,11 @@
   "guessed": [
    "strength",
    "speed of the pieces"
-  ]
+  ],
+  "impact": 136.0,
+  "impact_speed": 1428.0,
+  "explosion_c": 335.0,
+  "no_heat": false
  },
  "octol_80_19": {
   "name": "Octol 80/19 (HMX/TNT/DNT)",
@@ -243,8 +359,14 @@
   "use": "HEAT and missile warheads",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "pentolite_50_50": {
   "name": "Pentolite 50/50 (PETN/TNT)",
@@ -254,7 +376,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 86.0,
+  "impact_speed": 903.0,
+  "explosion_c": 220.0,
+  "no_heat": false
  },
  "pentolite_56_44": {
   "name": "Pentolite 56/44 (PETN/TNT)",
@@ -263,8 +389,14 @@
   "use": "Booster and shaped-charge filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "torpex": {
   "name": "Torpex (RDX/TNT/aluminium)",
@@ -274,7 +406,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 50.0,
+  "impact_speed": 525.0,
+  "explosion_c": 260.0,
+  "no_heat": false
  },
  "tritonal": {
   "name": "Tritonal (80% TNT, 20% aluminium)",
@@ -282,7 +418,11 @@
   "gurney": 2320,
   "use": "Bomb filler",
   "sensitive": false,
-  "guessed": []
+  "guessed": [],
+  "impact": 71.0,
+  "impact_speed": 745.5,
+  "explosion_c": 470.0,
+  "no_heat": false
  },
  "amatol_50_50": {
   "name": "Amatol 50/50 (TNT/ammonium nitrate)",
@@ -291,8 +431,14 @@
   "use": "German WWII shell filler (88 mm PzGr.39 bursting charge, Sprgr.)",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "amatol_80_20": {
   "name": "Amatol 80/20 (TNT/ammonium nitrate)",
@@ -301,8 +447,14 @@
   "use": "Shell and bomb filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "amatol": {
   "name": "Amatol (grade not stated)",
@@ -312,7 +464,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 93.0,
+  "impact_speed": 976.5,
+  "explosion_c": 254.0,
+  "no_heat": false
  },
  "hbx": {
   "name": "HBX (aluminised Torpex replacement)",
@@ -322,8 +478,14 @@
   "sensitive": false,
   "guessed": [
    "strength",
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "hbx_1": {
   "name": "HBX-1",
@@ -333,8 +495,13 @@
   "sensitive": false,
   "guessed": [
    "strength",
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "temperature"
+  ],
+  "impact": 75.0,
+  "impact_speed": 787.5,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "minol_2": {
   "name": "Minol-2",
@@ -345,7 +512,11 @@
   "guessed": [
    "strength",
    "speed of the pieces"
-  ]
+  ],
+  "impact": 93.0,
+  "impact_speed": 976.5,
+  "explosion_c": 224.0,
+  "no_heat": false
  },
  "picratol": {
   "name": "Picratol (Explosive D/TNT)",
@@ -355,7 +526,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 285.0,
+  "no_heat": false
  },
  "tetrytol_70_30": {
   "name": "Tetrytol 70/30 (tetryl/TNT)",
@@ -365,7 +540,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 78.0,
+  "impact_speed": 819.0,
+  "explosion_c": 320.0,
+  "no_heat": false
  },
  "ednatol_55_45": {
   "name": "Ednatol 55/45 (EDNA/TNT)",
@@ -375,7 +554,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 95.0,
+  "impact_speed": 997.5,
+  "explosion_c": 190.0,
+  "no_heat": false
  },
  "hta_3": {
   "name": "HTA-3 (HMX/TNT/aluminium)",
@@ -386,7 +569,11 @@
   "guessed": [
    "strength",
    "speed of the pieces"
-  ]
+  ],
+  "impact": 121.0,
+  "impact_speed": 1270.5,
+  "explosion_c": 370.0,
+  "no_heat": false
  },
  "hexal": {
   "name": "Hexal / A-IX-2 (RDX/aluminium/wax)",
@@ -395,8 +582,14 @@
   "use": "Soviet autocannon HEI filler (30 mm 2A42 3UOF8, 3UOR6)",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "semtex_1a": {
   "name": "Semtex 1A",
@@ -405,8 +598,14 @@
   "use": "Plastic demolition explosive",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "dynamite_nobels": {
   "name": "Nobel's dynamite (75% NG, 23% diatomite)",
@@ -415,8 +614,14 @@
   "use": "Commercial blasting",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "gelignite": {
   "name": "Gelignite",
@@ -425,8 +630,14 @@
   "use": "Commercial blasting",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "anfo": {
   "name": "ANFO (ammonium nitrate/fuel oil)",
@@ -435,8 +646,14 @@
   "use": "Commercial blasting",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "ammonium_nitrate": {
   "name": "Ammonium nitrate",
@@ -446,7 +663,11 @@
   "sensitive": false,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 221.0,
+  "impact_speed": 2320.5,
+  "explosion_c": null,
+  "no_heat": true
  },
  "black_powder": {
   "name": "Black powder (gunpowder)",
@@ -455,8 +676,14 @@
   "use": "Early propellant; early shell filler; shrapnel burster",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "pbx_9404": {
   "name": "PBX 9404",
@@ -465,8 +692,14 @@
   "use": "Modern warheads",
   "sensitive": false,
   "guessed": [
-   "strength"
-  ]
+   "strength",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "pbx_9502": {
   "name": "PBX 9502 (TATB-based)",
@@ -475,8 +708,14 @@
   "use": "Insensitive munitions",
   "sensitive": false,
   "guessed": [
-   "strength"
-  ]
+   "strength",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "lx_14": {
   "name": "LX-14",
@@ -485,8 +724,14 @@
   "use": "Modern warheads",
   "sensitive": false,
   "guessed": [
-   "strength"
-  ]
+   "strength",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "pbxn_109": {
   "name": "PBXN-109",
@@ -495,8 +740,14 @@
   "use": "Insensitive bomb and warhead filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "cl20": {
   "name": "CL-20 (HNIW)",
@@ -505,8 +756,14 @@
   "use": "Experimental high-performance filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "fox7": {
   "name": "FOX-7 (DADNE)",
@@ -515,8 +772,14 @@
   "use": "Insensitive munitions research",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "nto": {
   "name": "NTO (nitrotriazolone)",
@@ -525,8 +788,14 @@
   "use": "Insensitive munitions",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "tnaz": {
   "name": "TNAZ",
@@ -535,8 +804,14 @@
   "use": "Experimental melt-cast filler",
   "sensitive": false,
   "guessed": [
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  },
  "lead_azide": {
   "name": "Lead azide",
@@ -546,7 +821,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 29.0,
+  "impact_speed": 304.5,
+  "explosion_c": 340.0,
+  "no_heat": false
  },
  "mercury_fulminate": {
   "name": "Mercury fulminate",
@@ -556,7 +835,11 @@
   "sensitive": true,
   "guessed": [
    "speed of the pieces"
-  ]
+  ],
+  "impact": 14.0,
+  "impact_speed": 147.0,
+  "explosion_c": 210.0,
+  "no_heat": false
  },
  "okfol": {
   "name": "OKFOL (95% HMX, 5% wax)",
@@ -566,8 +849,14 @@
   "sensitive": false,
   "guessed": [
    "strength",
-   "speed of the pieces"
-  ]
+   "speed of the pieces",
+   "impact",
+   "temperature"
+  ],
+  "impact": 100.0,
+  "impact_speed": 1050.0,
+  "explosion_c": 475.0,
+  "no_heat": false
  }
 },
 "rounds": [

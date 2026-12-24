@@ -43,12 +43,16 @@ func check_explosives(screen):
 		var result = screen.cut_view.result
 		inside = inside or (result["burst"] != null and result["burst"]["inside"] and result["first_piece"] < result["fragments"].size())
 	check("explodes inside", inside)
+	screen.filler_menu.pick("tnt")
+	var tnt_size = screen.ammo["burst"]["tnt_kg"]
+	screen.filler_menu.pick("rdx")
+	check("stronger filling, bigger explosion", screen.ammo["burst"]["tnt_kg"] > tnt_size)
 	screen.filler_menu.pick("petn")
-	check("too sensitive", screen.ammo["burst"]["early"] and "too sensitive" in screen.shell_label.text)
+	check("sensitive filling", "hard hit" in screen.shell_label.text)
 	screen.fire()
-	check("goes off outside", not screen.cut_view.result["burst"]["inside"])
+	check("goes off outside", screen.cut_view.result["burst"] != null and not screen.cut_view.result["burst"]["inside"])
 	screen.filler_menu.pick("")
-	check("real explosive again", not screen.ammo["burst"]["early"])
+	check("real explosive again", screen.ammo["burst"]["waxed"] or not screen.ammo["burst"].get("early", false))
 	# breaks the track
 	screen.open_shell("122 mm OF-471 (HE-fragmentation)")
 	screen.fire()

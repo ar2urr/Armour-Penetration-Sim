@@ -10,7 +10,7 @@ from compare import almost_same
 
 from armoursim import blast, damage
 from armoursim.designer import design_ammo, design_problems, full_design
-from armoursim.fillers import fillers, game_data
+from armoursim.fillers import fillers, filling_temperature, game_data, hit_hardness
 from armoursim.make_game_rounds import game_text, game_value, read_rounds
 from armoursim.tanks import build_tank
 
@@ -79,8 +79,8 @@ def test_filled_shell_explodes_inside():
 
 def test_sensitive_filling_goes_off_too_early():
     ammo = make("de_88_kwk36_pzgr39", filler="petn", waxed=False)
-    assert ammo["burst"]["early"]
-    assert not any(r["burst"]["inside"] for r in shoot(ammo, "sherman", [0, 0, 1]) if r["burst"])
+    hits = [r for r in shoot(ammo, "sherman", [0, 0, 1]) if r["burst"]]
+    assert hits and all(not r["burst"]["inside"] and r["burst"]["why"] == "impact" for r in hits)
 
 def test_he_needs_thin_armour():
     he = make("su_76_zis3_of350")
@@ -103,3 +103,92 @@ def test_more_explosive_is_worse():
         assert blast.blast_wound(kg, 800) >= last
         last = blast.blast_wound(kg, 800)
     assert last == 3 and math.isclose(blast.blast_depth(8), 44)
+
+# the same weight of a stronger filling makes a bigger explosion
+def test_strength_order_for_the_same_mass():
+    kg = 0.2
+    order = ["ammonium_nitrate", "tnt", "composition_b", "rdx", "hmx"]
+    last = 0
+    for name in order:
+        ammo = make("de_88_kwk36_pzgr39", filler=name, filler_kg=kg, waxed=True)
+        assert ammo["burst"]["tnt_kg"] == pytest.approx(kg * fillers[name]["tnt"])
+        assert ammo["burst"]["tnt_kg"] > last
+        last = ammo["burst"]["tnt_kg"]
+    weak = make("de_88_kwk36_pzgr39", filler="tnt", filler_kg=kg, waxed=True)["burst"]["tnt_kg"]
+    strong = make("de_88_kwk36_pzgr39", filler="rdx", filler_kg=kg, waxed=True)["burst"]["tnt_kg"]
+    assert blast.blast_depth(strong) > blast.blast_depth(weak)
+    assert blast.shock_pressure(strong, 1000) > blast.shock_pressure(weak, 1000)
+    assert blast.blast_wound(strong, 800) >= blast.blast_wound(weak, 800)
+
+# a gentle hit does not set off what a violent one does, and a sensitive filling needs less
+def test_impact_depends_on_the_hit_and_the_filling():
+    petn = make("de_88_kwk36_pzgr39", filler="petn", waxed=False, velocity=280)
+    tnt = make("de_88_kwk36_pzgr39", filler="tnt", waxed=False, velocity=280)
+    gentle_petn = shoot(petn, "sherman", [0, 0, 1], 8)
+    gentle_tnt = shoot(tnt, "sherman", [0, 0, 1], 8)
+    assert not any(r["burst"] and r["burst"].get("why") == "impact" for r in gentle_petn)
+    assert not any(r["burst"] and r["burst"].get("why") == "impact" for r in gentle_tnt)
+    hard_petn = shoot(make("de_88_kwk36_pzgr39", filler="petn", waxed=False), "sherman", [0, 0, 1], 8)
+    hard_tnt = shoot(make("de_88_kwk36_pzgr39", filler="tnt", waxed=False), "sherman", [0, 0, 1], 8)
+    assert any(r["burst"] and r["burst"]["why"] == "impact" and not r["burst"]["inside"] for r in hard_petn)
+    assert not any(r["burst"] and r["burst"].get("why") == "impact" for r in hard_tnt)
+    # wax still keeps a sensitive real filling from going off on the armour
+    waxed = shoot(make("de_88_kwk36_pzgr39"), "sherman", [0, 0, 1], 8)
+    assert not any(r["burst"] and r["burst"].get("why") == "impact" for r in waxed)
+    assert fillers["petn"]["impact_speed"] < fillers["tnt"]["impact_speed"] < fillers["explosive_d"]["impact_speed"]
+    assert hit_hardness(800, 80, 88) > hit_hardness(400, 80, 88)
+    assert hit_hardness(800, 80, 88) > hit_hardness(800, 10, 88)
+
+# the filling has its own temperature, and goes off when that reaches the published figure
+def test_temperature_threshold():
+    assert filling_temperature(300) < fillers["edna"]["explosion_c"]
+    assert filling_temperature(1000) >= fillers["edna"]["explosion_c"]
+    assert filling_temperature(1000) < fillers["tnt"]["explosion_c"]
+    assert filling_temperature(1000) < fillers["amatol"]["explosion_c"]
+    cool = shoot(make("de_88_kwk36_pzgr39", filler="ednatol_55_45", waxed=False, velocity=500), "sherman", [0, 0, 1], 8)
+    assert not any(r["burst"] and r["burst"].get("why") == "heat" for r in cool)
+    hot = shoot(make("de_88_kwk36_pzgr39", filler="ednatol_55_45", waxed=False, velocity=920), "sherman", [0, 0, 1], 8)
+    assert any(r["burst"] and r["burst"]["why"] == "heat" and not r["burst"]["inside"] for r in hot)
+    # heat alone does not set ammonium nitrate off
+    assert fillers["ammonium_nitrate"]["no_heat"] and fillers["ammonium_nitrate"]["explosion_c"] is None
+    an = shoot(make("de_88_kwk36_pzgr39", filler="ammonium_nitrate", waxed=False, velocity=920), "sherman", [0, 0, 1], 8)
+    assert not any(r["burst"] and r["burst"].get("why") == "heat" for r in an)
+
+# missing figures are filled in and marked, never shown as published
+def test_fallback_for_missing_data():
+    assert "impact" in fillers["picric_acid"]["guessed"]
+    assert "temperature" in fillers["picric_acid"]["guessed"]
+    assert fillers["picric_acid"]["explosion_c"] == 475
+    assert "impact" not in fillers["tnt"]["guessed"]
+    assert "temperature" not in fillers["tnt"]["guessed"]
+    assert fillers["tnt"]["explosion_c"] == 475
+    assert fillers["petn"]["impact"] == 43
+    # a real round whose filling has no figures still uses the fallback and can be fired
+    ammo = make("uk_40_2pdr_ap_shell")
+    assert ammo["burst"]["explosion_c"] == 475
+
+# real fuzed AP shells keep their filling through the armour and burst inside
+def test_real_fuzed_ap_still_bursts_inside():
+    for name in ["de_88_kwk36_pzgr39", "us_75_m3_m61", "su_76_zis3_br350a", "uk_40_2pdr_ap_shell"]:
+        ammo = make(name)
+        hits = [r for r in shoot(ammo, "sherman", [0, 0, 1], 12) if r["perforated"]]
+        assert hits, name
+        assert all(r["burst"] and r["burst"]["inside"] and r["burst"]["why"] == "fuze" for r in hits), name
+    assert make("de_88_kwk36_pzgr39")["burst"]["waxed"]
+
+# a fire heats stored ammo until TNT's published temperature
+def test_fire_heats_stored_ammo():
+    from armoursim.fillers import heat_ammo, stored_c
+    ammo_c = 20.0
+    for i in range(8):
+        ammo_c = heat_ammo(ammo_c)
+    assert ammo_c >= stored_c
+    ammo = make("de_88_kwk36_pzgr39", filler_kg=0)
+    tank = built["sherman"]
+    d = damage.normalized([0, 0, 1])
+    o = damage.add(tank["crew"][0]["center"], d, -9000)
+    before = damage.tank_state(damage.shoot_tank(ammo, tank, o, d, 300, random.Random(1)))
+    before["fire"] = True
+    before["ammo_c"] = 470.0
+    last = damage.shoot_tank(ammo, tank, o, d, 300, random.Random(2), before)
+    assert last["ammo_c"] >= stored_c and last["exploded"]

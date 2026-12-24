@@ -5,6 +5,7 @@ extends RefCounted
 const Aftermath = preload("res://solver/aftermath.gd")
 const ApLimit = preload("res://solver/ap_limit.gd")
 const Blast = preload("res://solver/blast.gd")
+const Fillers = preload("res://solver/fillers.gd")
 const Flight = preload("res://solver/flight.gd")
 const Heat = preload("res://solver/heat.gd")
 const Rays = preload("res://solver/rays.gd")
@@ -211,7 +212,7 @@ static func filled(size, value):
 # what stays broken after a shot. Give it to the next shoot_tank() to fire at the same tank again
 static func tank_state(result):
 	var state = {}
-	for key in ["parts", "hurt", "crew", "exploded", "ammo_burned", "fire", "can_move", "can_fire", "holes", "used", "blocks", "breaks"]:
+	for key in ["parts", "hurt", "crew", "exploded", "ammo_burned", "fire", "can_move", "can_fire", "holes", "used", "blocks", "breaks", "ammo_c"]:
 		state[key] = result[key].duplicate(true) if result[key] is Array else result[key]
 	return state
 
@@ -233,9 +234,10 @@ static func new_result(tank, before = null):
 		"block": null,        # what the reactive armour did in this shot, see facing_plate()
 		"old_hole": false,    # went in where the armour was already open
 		"first_piece": 1000000,  # only for the picture: fragments from this number on are pieces of the exploding shell
-		"burst": null,        # where the explosive went off: {"place", "tnt_kg", "inside"}
+		"burst": null,        # where the explosive went off: {"place", "tnt_kg", "inside", "why"}
 		"spalled": false,     # nothing went through, but pieces broke off the back
 		"pressed": filled(tank["crew"].size(), 0),  # wounds from the pressure alone, same numbers as crew
+		"ammo_c": 20.0,       # temperature of the stored ammo, C
 		"breaks": [],         # only for the picture: where the tracks were hit, {"part": number, "place"}
 		"before": before,     # so the picture can show the old damage first
 	}
@@ -302,8 +304,8 @@ static func press_crew(tank, place, tnt_kg, result):
 		result["crew"][i] = max(result["crew"][i], result["pressed"][i])
 
 # an explosion on the outside breaks tracks, wheels and everything else that is close
-static func blast_outside(tank, place, tnt_kg, result):
-	result["burst"] = {"place": place, "tnt_kg": tnt_kg, "inside": false}
+static func blast_outside(tank, place, tnt_kg, result, why = "fuze"):
+	result["burst"] = {"place": place, "tnt_kg": tnt_kg, "inside": false, "why": why}
 	for i in range(tank["parts"].size()):
 		var part = tank["parts"][i]
 		if not part["outside"] or not Blast.BREAK_REACH.has(part["kind"]):
@@ -421,7 +423,7 @@ static func shoot_explosive(ammo, tank, o, d, range_m, outside, main, lefts, res
 			result["breaks"].append({"part": first[3], "place": place})
 		result["parts"][first[3]] = 1.0
 		set_fire(tank, tank["parts"][first[3]], "shell", result, rng)
-	blast_outside(tank, place, tnt, result)
+	blast_outside(tank, place, tnt, result, "fuze")
 	# how much steel is in the way of the explosion, it doesn't care about the angle
 	var worth = []
 	for i in range(outside.size()):
@@ -558,9 +560,12 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null, before = nul
 	result["hole_mm"] = ammo["calibre_mm"] / 10 if p["type"] == "heat" else radius * (1.6 if p["type"] == "rod" else 1.0)
 	set_depth(tank, outside, reached, layers, ends, shot, d, result)
 	make_holes(outside, reached, layers, ends, lefts, shot, o, d, result)
-	# the charge of a HEAT shell goes off outside, and a sensitive filling doesn't survive the hit
-	if burst != null and (p["type"] == "heat" or burst["early"]):
-		blast_outside(tank, o + d * outside[0][0], burst["tnt_kg"], result)
+	# the charge of a HEAT shell goes off outside. an AP filling goes off there only if this hit is hard or hot enough
+	var why = null
+	if burst != null and p["type"] != "heat":
+		why = Fillers.fill_why(burst, shot["impact_velocity"], result["worth_mm"], p["diameter_mm"])
+	if burst != null and (p["type"] == "heat" or why != null):
+		blast_outside(tank, o + d * outside[0][0], burst["tnt_kg"], result, why if why != null else "fuze")
 	var from = o + d * (outside[0][0] - 1500)
 	if main == null:
 		result["missed"] = true
@@ -593,7 +598,7 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null, before = nul
 	# where the shell goes off inside, null if it doesn't
 	var fuse = null
 	var burst_speed = 0.0
-	if burst != null and not burst["early"] and carry != null and carry["type"] == "shell" and result["worth_mm"] >= FUSE_NEEDS * p["diameter_mm"]:
+	if burst != null and why == null and carry != null and carry["type"] == "shell" and result["worth_mm"] >= FUSE_NEEDS * p["diameter_mm"]:
 		fuse = main[0] + clamp(carry["velocity"] * FUSE_TIME, FUSE_NEAREST, FUSE_FURTHEST)
 		burst_speed = carry["velocity"]
 	# the shell goes on inside
@@ -636,13 +641,13 @@ static func shoot_tank(ammo, tank, o, d, range_m = 0.0, rng = null, before = nul
 	fly_fragments(tank, fragments, o + d * main[0], d, result, rng)
 	if fuse != null:
 		var place = o + d * end
-		result["burst"] = {"place": place, "tnt_kg": burst["tnt_kg"], "inside": true}
+		result["burst"] = {"place": place, "tnt_kg": burst["tnt_kg"], "inside": true, "why": "fuze"}
 		press_crew(tank, place, burst["tnt_kg"], result)
 		result["first_piece"] = result["fragments"].size()
 		fly_fragments(tank, Blast.shell_pieces(rng, burst, p["diameter_mm"], burst_speed), place, d, result, rng)
-	elif burst != null and not burst["early"] and carry == null:
+	elif burst != null and why == null and carry == null:
 		# a broken shell goes off right behind the armour, but only about half of it
-		result["burst"] = {"place": o + d * main[0], "tnt_kg": burst["tnt_kg"] / 2, "inside": true}
+		result["burst"] = {"place": o + d * main[0], "tnt_kg": burst["tnt_kg"] / 2, "inside": true, "why": "fuze"}
 		press_crew(tank, o + d * main[0], burst["tnt_kg"] / 2, result)
 	judge(tank, result, rng, before)
 	return result
@@ -679,6 +684,11 @@ static func judge(tank, result, rng, before = null):
 				if rng.randf() < EXTINGUISHER_CHANCE:
 					result["fire"] = false
 					result["fire_out"] = true
+	# a fire heats the stored ammo. the filling of the tank is not known, so TNT is used
+	if result["fire"]:
+		result["ammo_c"] = Fillers.heat_ammo(result["ammo_c"])
+		if result["ammo_c"] >= Fillers.STORED_C:
+			result["exploded"] = true
 	if result["exploded"]:
 		result["fire"] = false
 		result["crew"].fill(3)
