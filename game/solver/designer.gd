@@ -115,10 +115,12 @@ static func make_burst(design):
 	if filler_kg <= 0:
 		return null
 	var filler = rounds_file["fillers"][design.get("filler", "tnt")]
-	# note: real AP shells had wax mixed into the sensitive ones
-	var early = filler["sensitive"] and design["type"] in ["AP", "APC"] and not design.get("waxed", false)
+	# whether it goes off on the armour is decided at the hit, from the speed and the plate
+	var waxed = design.get("waxed", false)
 	return {"filler_kg": filler_kg, "tnt_kg": filler_kg * filler["tnt"], "gurney": filler["gurney"],
-			"case_kg": max(shell_masses(design)[1] - filler_kg, 0.3 * filler_kg), "early": early}
+			"case_kg": max(shell_masses(design)[1] - filler_kg, 0.3 * filler_kg), "early": false,
+			"waxed": waxed, "impact_speed": filler["impact_speed"], "explosion_c": filler["explosion_c"],
+			"filler": design.get("filler", "tnt")}
 
 # make the ammo for Simulator.simulate()
 static func design_ammo(design):

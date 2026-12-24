@@ -403,9 +403,17 @@ func round_facts(shell):
 func filler_facts(burst):
 	var used = Designer.rounds_file["fillers"][design["filler"]]
 	var grams = burst["filler_kg"] * 1000
-	var text = "\nCarries %s of %s" % ["%d g" % grams if grams < 1000 else "%.1f kg" % burst["filler_kg"], used["name"].get_slice(" (", 0)]
-	if burst["early"]:
-		text += ", too sensitive: goes off on the armour"
+	var text = "\nCarries %s of %s, %.2f times TNT" % ["%d g" % grams if grams < 1000 else "%.1f kg" % burst["filler_kg"], used["name"].get_slice(" (", 0), used["tnt"]]
+	if burst["waxed"]:
+		text += ", waxed so a hard hit does not set it off"
+	elif used["sensitive"]:
+		text += ", a hard hit can set it off on the armour"
+	if used["explosion_c"] != null:
+		text += ", goes off at %d °C" % used["explosion_c"]
+	elif used["no_heat"]:
+		text += ", does not go off from heat alone"
+	if not used["guessed"].is_empty():
+		text += "\nNot in the data, so estimated: " + ", ".join(used["guessed"])
 	return text
 
 func open_tank(id):
@@ -745,6 +753,12 @@ func show_result(result):
 		notes.append("The shell broke up.")
 	if result["burst"] != null and result["burst"]["inside"]:
 		notes.append("The explosive in the shell went off inside.")
+	elif result["burst"] != null and result["burst"].get("why") == "impact":
+		notes.append("The filling went off on the armour because the hit was hard enough.")
+	elif result["burst"] != null and result["burst"].get("why") == "heat":
+		notes.append("The filling went off because it got too hot.")
+	if result["exploded"] and result["ammo_c"] >= 475.0:
+		notes.append("The fire heated the ammo until it went off.")
 	var pressed = result["pressed"].filter(func(state): return state > 0).size()
 	if pressed > 0:
 		notes.append("The pressure hurt %s." % ("everyone inside" if pressed == tank["crew"].size() else "%d of the crew" % pressed))
