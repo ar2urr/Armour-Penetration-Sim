@@ -29,6 +29,11 @@ func _init():
 	table.add_theme_constant_override("v_separation", 5)
 	lines.add_child(table)
 
+func add_shield(panel):
+	var lines = headline.get_parent()
+	lines.add_child(panel)
+	lines.move_child(panel, 0)
+
 func add_label(parent, text, color = Look.TEXT, font_size = 14):
 	var label = Label.new()
 	label.text = text

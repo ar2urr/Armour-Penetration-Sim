@@ -53,13 +53,13 @@ func help_text():
 
 1. Open a ready made shell to start with, or press Clear for empty paper.
 2. Corners draws a part by clicking, Freehand by holding the mouse button, Move changes parts.
-3. Pick a material for each part. Filler FX adds colour and an impact flash without changing damage.
+3. Pick a material for each part. Pick a pulse under Filler to test its fictional arcade pattern in Fire.
 4. Draw armour next, then go to Fire. You can also fire your shell at a tank."""
 	return """Draw plates from the side. The shot comes from the left.
 
 1. Open ready made armour to start with, or press Clear for empty paper.
 2. Corners draws a plate by clicking, Freehand by holding the mouse button, Move changes plates.
-3. Pick a material for each plate. Filler FX adds colour and a flash when the shot reaches that plate.
+3. Pick a material for each plate. Pick a filler to give a plate a single-use arcade guard. Reset recharges it.
 4. Go to Fire to test it with your shell."""
 
 # --- the three parts of the screen ---
@@ -214,7 +214,7 @@ func add_part_card(i):
 		canvas.select(i)
 		design_changed())
 	if part["material"] != "empty":
-		add_filler_picker(list, part, canvas.remember)
+		add_filler_picker(list, part, kind == "armours", canvas.remember)
 	if not is_selected:
 		return
 	var buttons = HBoxContainer.new()

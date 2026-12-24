@@ -498,15 +498,17 @@ func draw_overlay():
 	if shell == null:
 		return
 	if result != null and not layers.is_empty():
-		for id in FillerFX.shell_ids(shell["parts"]):
-			FillerFX.burst(pen, on_line(layers[0]["start_mm"]), id, time - FLY_END)
+		FillerFX.draw_pulses(pen, on_line(layers[0]["start_mm"]), result, time - FLY_END)
+		var shown = {}
 		for i in range(min(layers.size(), result["layers"].size())):
-			var part = armour["parts"][layers[i]["part"]]
-			if FillerFX.selected(part) == "":
+			var index = layers[i]["part"]
+			if shown.has(index) or not FillerFX.guard_fired(result, index):
 				continue
+			shown[index] = true
+			var part = armour["parts"][index]
 			var start = layers[i]["start_mm"]
 			var hit_time = layer_time(start, layers[0]["start_mm"], deepest(), FLY_END, HOLE_END, gap() > 0)
-			FillerFX.burst(pen, on_line(start), FillerFX.selected(part), time - hit_time, true)
+			FillerFX.draw_guard(pen, on_line(start), FillerFX.selected(part), time - hit_time)
 	# number of every layer, next to the line of fire
 	var last = Vector2(-100, 0)
 	for i in range(layers.size()):

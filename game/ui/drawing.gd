@@ -192,13 +192,13 @@ func draw_overlay():
 		if result == null or plates.is_empty():
 			return
 		var front = plates[0]["start"]
-		FillerFX.burst(pen, Vector2(front, middle), FillerFX.selected(shell), time - FLY_END)
+		FillerFX.draw_pulses(pen, Vector2(front, middle), result, time - FLY_END)
 		for i in range(min(plates.size(), result["layers"].size())):
-			if FillerFX.selected(plates[i]["layer"]) == "":
+			if not FillerFX.guard_fired(result, i):
 				continue
 			var start = plates[i]["start"]
 			var hit_time = layer_time(start, front, deepest(plates), FLY_END, HOLE_END, gap() > 0)
-			FillerFX.burst(pen, Vector2(start, middle), FillerFX.selected(plates[i]["layer"]), time - hit_time, true)
+			FillerFX.draw_guard(pen, Vector2(start, middle), FillerFX.selected(plates[i]["layer"]), time - hit_time)
 
 # where each plate starts and ends on the line of fire
 func make_layers(front, half, lean, a):

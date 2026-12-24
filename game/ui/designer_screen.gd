@@ -28,6 +28,7 @@ var slope_box
 var drawing
 var fire_button
 var results
+var shield = ShieldPanel.new()
 
 func _init():
 	save_path = "user://designs.json"
@@ -52,8 +53,8 @@ func help_text():
 	return """Make a shell on the left and armour on the right with numbers instead of drawing.
 
 1. Open a ready made design and change it, or build your own. Hold the mouse over a name to see what it means.
-2. Add layers from the outside in. Filler FX on the shell and each layer changes colour and impact flashes only.
-3. Press Fire (F) to see what happens.
+2. Add layers from the outside in. Use Filler to pick shell pulses and layer guards for the fictional arcade shield.
+3. Fire (F) drains shield points. Each guard works once. Reset restores both. The shot report is separate.
 4. Give your design a name and press Save to keep it."""
 
 # --- the three parts of the screen ---
@@ -100,6 +101,10 @@ func make_middle(parent):
 	fire_button.custom_minimum_size = Vector2(120, 0)
 
 	results = Results.new()
+	results.add_shield(shield)
+	shield.reset_requested.connect(func():
+		shield.reset()
+		design_changed())
 	results.custom_minimum_size.y = 270
 	list.add_child(results)
 
@@ -129,7 +134,7 @@ func show_shell_fields():
 	clear(shell_fields)
 	var f = shell_fields
 	add_choice(f, "Type", shell, "type", SHELL_TYPES, show_shell_fields)
-	add_filler_picker(f, shell)
+	add_filler_picker(f, shell, false)
 	add_number(f, "Calibre", shell, "calibre_mm", 20, 200, 0.1, "mm", "Width of the gun barrel")
 	var speed = add_number(f, "Speed", shell, "velocity", 200, 2000, 1, "m/s", "Speed when it leaves the gun")
 	add_button(f, "Use a normal speed for this gun", func(): speed.value = round(Designer.normal_speed(shell)),
@@ -181,7 +186,7 @@ func add_layer_card(i):
 		show_layers()
 		design_changed())
 
-	add_filler_picker(list, layer)
+	add_filler_picker(list, layer, true)
 	add_number(list, "Thickness", layer, "thickness_mm", 1, 10000, 1, "mm")
 	add_number(list, "Gap behind", layer, "gap_mm", 0, 2000, 5, "mm", "Empty space behind this layer")
 	if layer["material"] == "armour_steel":
@@ -257,6 +262,7 @@ func design_changed():
 		angle = Flight.impact_obliquity(armour["slope_deg"], shot["side_deg"], hit["fall_angle_deg"])
 	fire_button.disabled = not problems.is_empty() or armour["layers"].is_empty()
 	drawing.show_design(shell, armour, angle)
+	shield.configure(FillerFX.shell_ids([shell]), armour["layers"], func(): return drawing)
 	results.show_message("Press Fire to test it")
 	if not problems.is_empty():
 		results.show_message("Fix the shell first")
@@ -284,6 +290,7 @@ func fire():
 	var shoot = func():
 		return Simulator.simulate(ammo, layers, shot["range_m"], armour["slope_deg"], shot["side_deg"], rng)
 	var result = shoot.call()
+	shield.strike(result, range(min(result["layers"].size(), layers.size())))
 	drawing.show_shot(result)
 	results.show_result(result, shell["type"], layers)
 	results.count_chance(shoot)

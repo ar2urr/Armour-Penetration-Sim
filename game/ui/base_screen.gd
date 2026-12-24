@@ -1,6 +1,7 @@
 # things that every screen needs: labels, sliders, menus, and saving designs
 extends PanelContainer
 
+const ShieldPanel = preload("res://ui/shield_panel.gd")
 const FillerFX = preload("res://ui/filler_fx.gd")
 const Look = preload("res://ui/look.gd")
 const Materials = preload("res://solver/materials.gd")
@@ -163,23 +164,28 @@ func add_choice(parent, text, target, key, options, after = null):
 	return menu
 
 # One picker per part. The stored ID stays independent of the base material.
-func add_filler_picker(parent, part, before = Callable()):
+func add_filler_picker(parent, part, guard, before = Callable()):
 	var row = HBoxContainer.new()
 	parent.add_child(row)
-	var label = add_label(row, "Filler FX", Look.MUTED, 13)
+	var label = add_label(row, "Filler", Look.MUTED, 13)
+	label.tooltip_text = "Choose a filler for the arcade shield."
+	label.mouse_filter = MOUSE_FILTER_STOP
 	var menu = preload("res://ui/picker.gd").new()
 	menu.name = "FillerPicker"
 	row.add_child(menu)
-	menu.add_row("None", "")
+	menu.add_row("No filler", "")
 	var ids = FillerFX.names()
-	menu.add_title("%d fillers · visual effects only" % ids.size())
+	menu.add_title("%d fillers · fictional arcade stats" % ids.size())
 	for id in ids:
-		menu.add_row(FillerFX.display_name(id), id, id.replace("_", " ") + " " + FillerFX.ITEMS.data["fillers"][id]["name"])
+		var p = FillerFX.Shield.profile(id)
+		var tag = "Guard %d" % p.guard if guard else p.name
+		menu.add_row("%s · %s" % [tag, FillerFX.display_name(id)], id, id.replace("_", " ") + " " + FillerFX.ITEMS.data["fillers"][id]["name"])
 	var refresh = func():
 		var id = FillerFX.selected(part)
 		menu.show_value(id)
 		label.add_theme_color_override("font_color", Look.MUTED if id == "" else FillerFX.color(id))
-		menu.tooltip_text = menu.text + "\nChanges the colour and impact flash only."
+		var hint = "One use per plate. Reset the shield to recharge." if guard else "Pulse, Echo and Ripple create one, two or three pulses."
+		menu.tooltip_text = menu.text + "\n" + hint + "\nFictional shield points only. The shot model stays unchanged."
 	refresh.call()
 	menu.picked.connect(func(id):
 		if id == FillerFX.selected(part):

@@ -19,6 +19,7 @@ var layers = []
 
 var view
 var results
+var shield = ShieldPanel.new()
 var fire_button
 var aim_number
 var layer_label
@@ -53,11 +54,17 @@ func _ready():
 	middle.add_child(view)
 	add_time_bar(middle, func(): return [view])
 	results = Results.new()
+	results.add_shield(shield)
+	shield.reset_requested.connect(func():
+		shield.reset()
+		design_changed())
 	results.custom_minimum_size.y = 250
 	middle.add_child(results)
 
 func help_text():
 	return """This is the test range for the shell and the armour you drew.
+
+Custom fillers activate a fictional arcade shield. Each guard works once. Reset restores charges and points. These points are separate from the shot report.
 
 1. Click in the picture where the shell should hit, or use the sliders for the distance and the angle.
 2. Press Fire (F). Below you see what happened to every layer, and how often this shot gets through.
@@ -88,8 +95,9 @@ func design_changed():
 		fall = hit["fall_angle_deg"]
 		shell_label.text = "Shell: %s, %.1f kg\nHits with %d m/s" % [shell_screen.KIND_NAMES[info["kind"]], info["mass_kg"], hit["velocity"]]
 	var effects = FillerFX.shell_ids(shell["parts"])
+	shield.configure(effects, armour["parts"], func(): return view)
 	if not effects.is_empty():
-		var names_used = effects.map(func(id): return FillerFX.display_name(id))
+		var names_used = effects.map(func(id): return FillerFX.display_name(id) + " · " + FillerFX.Shield.profile(id).name)
 		shell_label.text += "\nFiller FX · " + ", ".join(names_used)
 	# start at the front of the armour
 	var front = 0.0
@@ -108,7 +116,7 @@ func design_changed():
 				round(layer["thickness_mm"]), round(layer["angle"]), round(layer["thickness_mm"] / layer["cos"])])
 		var id = FillerFX.selected(armour["parts"][layer["part"]])
 		if id != "":
-			lines[-1] += "\nFiller FX · " + FillerFX.display_name(id)
+			lines[-1] += "\nFiller FX · %s · Guard %d" % [FillerFX.display_name(id), FillerFX.Shield.profile(id).guard]
 	layer_label.text = "\n".join(lines) if not lines.is_empty() else "Nothing, the shot misses"
 	fire_button.disabled = ammo == null or layers.is_empty()
 	results.show_message("Press Fire to test it")
@@ -124,6 +132,8 @@ func fire():
 	var shoot = func():
 		return Simulator.simulate(this_ammo, these_layers, shot["range_m"], 0.0, 0.0, rng)
 	var result = shoot.call()
+	var touched = these_layers.slice(0, result["layers"].size()).map(func(layer): return layer["part"])
+	shield.strike(result, touched)
 	view.show_shot(result)
 	results.show_result(result, view.info["kind"], these_layers)
 	results.count_chance(shoot)

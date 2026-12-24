@@ -78,6 +78,7 @@ var out_meter
 var notes_label
 var damage_list
 var shot_list
+var shield = ShieldPanel.new()
 var opacity_slider
 
 func _ready():
@@ -261,6 +262,9 @@ func make_results(columns):
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	list.add_theme_constant_override("separation", 8)
+	shield.contact = TankView.FLY_END
+	shield.reset_button.visible = false
+	list.add_child(shield)
 	headline = add_text(list, Look.TEXT)
 	headline.add_theme_font_size_override("font_size", 22)
 	badges = HFlowContainer.new()
@@ -379,6 +383,7 @@ func filler_facts(burst):
 	return text
 
 func open_tank(id):
+	shield.reset()
 	tank = Rays.load_tank(id)
 	for row in data["tanks"]:
 		if row["id"] == id:
@@ -454,6 +459,9 @@ func aim(new_start, new_direction):
 
 # say what is on the way
 func show_aim():
+	if not keep_damage:
+		shield.reset()
+	shield.configure(ammo.get("shell_fx", []) if ammo != null else [], [], func(): return view)
 	view.show_aim(start, direction, damage)
 	cut_view.clear_shot()
 	if not keep_damage:
@@ -532,6 +540,7 @@ func set_keep(on):
 		repair()
 
 func repair():
+	shield.reset()
 	damage = null
 	shots = []
 	run_number += 1
@@ -606,6 +615,8 @@ Drag the slider under the picture to any moment of the shot. Restart shows it fr
 Single shot: every shot hits a new tank.
 Multiple shots: the damage stays. Break the tracks first, or hit the same place until you get through. Repair makes the tank new again.
 
+Drawn shell pulses drain an arcade shield. Multiple shots keeps the score. Repair resets it.
+
 The list has simple shells first, then real rounds sorted by gun. Point at the text below for the published numbers. HE explodes outside and breaks tracks and thin armour, HESH breaks pieces off the back of a solid plate, and filled AP shells explode behind the armour. You can also try another explosive in them.
 
 Normal shows the tank from the outside, X-ray shows what is inside. Click on someone in the crew list to see them up close.
@@ -665,7 +676,10 @@ func fire():
 	var shoot = func(): return Damage.shoot_tank(this_ammo, this_tank, this_start, this_direction, range_m, rng, before)
 	var result = shoot.call()
 	if not keep_damage:
+		shield.reset()
 		shots = []
+	if not result["missed"] and not result["path"].is_empty():
+		shield.strike(result, [0])
 	shots.append({"result": result, "ammo": ammo, "start": start, "direction": direction, "name": shell_menu.text})
 	if keep_damage:
 		damage = Damage.tank_state(result)
@@ -681,6 +695,7 @@ func show_shot(result):
 	cut_view.show_shot(tank, ammo, direction, result)
 
 func show_result(result):
+	shield.show_record(result.get("arcade", {}))
 	headline.text = Damage.verdict(tank, result)
 	headline.add_theme_color_override("font_color", Look.ACCENT if result["perforated"] or result["spalled"] else Look.STOPPED)
 	var notes = []
