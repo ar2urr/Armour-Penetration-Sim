@@ -2,6 +2,7 @@
 # in fast mode the picture is drawn with big pixels, but the text stays sharp
 extends Control
 
+const FillerFX = preload("res://ui/filler_fx.gd")
 const Look = preload("res://ui/look.gd")
 const PIXEL = 4
 

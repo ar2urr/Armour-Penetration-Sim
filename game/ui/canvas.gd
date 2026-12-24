@@ -364,7 +364,7 @@ func draw_picture():
 
 func draw_part(part):
 	var group = Materials.materials[part["material"]]["group"] if Materials.materials.has(part["material"]) else ""
-	var color = Look.material_color(part["material"], group)
+	var color = FillerFX.tint(part, Look.material_color(part["material"], group))
 	for side in ([1, -1] if kind == "shells" else [1]):
 		var points = PackedVector2Array()
 		for p in part["points"]:

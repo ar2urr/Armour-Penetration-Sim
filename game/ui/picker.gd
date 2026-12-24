@@ -58,9 +58,15 @@ func show_value(new_value):
 func open():
 	search.text = ""
 	fill()
-	var place = get_global_rect().position + Vector2(0, size.y + 2)
-	var room = get_viewport_rect().size.y - place.y - 12
-	popup.popup(Rect2i(place, Vector2(max(size.x, 300), clamp(room, 200, 560))))
+	var rect = get_global_rect()
+	var bounds = get_viewport_rect().size
+	var above = rect.position.y - 12
+	var below = bounds.y - rect.end.y - 12
+	var height = min(max(above, below), 560)
+	var width = min(max(size.x, 360), bounds.x - 20)
+	var x = clamp(rect.position.x, 10, bounds.x - width - 10)
+	var y = rect.end.y + 2 if below >= height else rect.position.y - height - 2
+	popup.popup(Rect2i(x, y, width, height))
 	search.grab_focus()
 
 # only what fits to the search, every word has to be there
@@ -80,6 +86,7 @@ func fill():
 			title = null
 		var i = list.add_item(row["text"])
 		list.set_item_metadata(i, row["value"])
+		list.set_item_tooltip(i, row["text"])
 		if row["value"] == value:
 			list.select(i)
 	if list.item_count == 0:

@@ -30,6 +30,12 @@ If it runs slowly, turn on **Fast mode** at the top right. It replaces the 3D ta
 - Keep firing at the same tank with **Multiple shots**. Holes, broken parts and wounds stay until you repair it.
 - Draw your own shell and armour, or set them up with sliders, and test them against each other. There are 60 materials, from armour steel to ice and plywood.
 
+### Filler effects in custom designs
+
+In **Draw shell** or **Draw armour**, use **Filler FX** under the material of any non-empty part. In **Design with numbers**, pick an effect for the shell or for each armour layer. Type to search the 58 names from the in-game catalogue. Choose **None** to clear an effect.
+
+Save the design to keep your choices. The colours appear in the preview and the flashes follow the replay slider. For a drawn shell in **Tanks**, look in the cutaway. Custom effects are visual only and leave the simulation results unchanged.
+
 | Key | What it does |
 |---|---|
 | F | Fire |
@@ -103,6 +109,7 @@ godot --headless --path game --script res://tests/test_drawing.gd
 
 ```bash
 godot --headless --path game --script res://tests/test_screen.gd
+godot --headless --path game --script res://tests/test_filler_fx.gd
 ```
 
 `test_solver.gd` checks that Godot and Python give the same answers. If you change the physics, change both versions. The [docs](docs/physics-models.md#godot-version) explain how.

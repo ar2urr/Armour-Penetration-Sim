@@ -129,7 +129,7 @@ func shell_shapes():
 	var length = shell_length()
 	var r = shell_width() / 2.0
 	var kind = {"rod": GrainShot.ROD, "heat": GrainShot.BODY, "HVAP": GrainShot.BODY}.get(shell["type"], GrainShot.SHELL)
-	var color = SHELL_COLORS[shell["type"]]
+	var color = FillerFX.tint(shell, SHELL_COLORS[shell["type"]])
 	var body = PackedVector2Array([Vector2(length, 0), Vector2(length, r)])
 	var nose = min(length, (2.0 if shell["type"] == "rod" else 1.12) * 2 * r)
 	if shell["type"] == "heat":
@@ -188,6 +188,17 @@ func draw_picture():
 func draw_overlay():
 	if not labels.is_empty():
 		draw_labels(labels[0], labels[1], labels[2])
+		var plates = labels[0]
+		if result == null or plates.is_empty():
+			return
+		var front = plates[0]["start"]
+		FillerFX.burst(pen, Vector2(front, middle), FillerFX.selected(shell), time - FLY_END)
+		for i in range(min(plates.size(), result["layers"].size())):
+			if FillerFX.selected(plates[i]["layer"]) == "":
+				continue
+			var start = plates[i]["start"]
+			var hit_time = layer_time(start, front, deepest(plates), FLY_END, HOLE_END, gap() > 0)
+			FillerFX.burst(pen, Vector2(start, middle), FillerFX.selected(plates[i]["layer"]), time - hit_time, true)
 
 # where each plate starts and ends on the line of fire
 func make_layers(front, half, lean, a):
@@ -195,7 +206,7 @@ func make_layers(front, half, lean, a):
 	var x = front
 	for layer in armour["layers"]:
 		var end = x + max(1.0, layer["thickness_mm"] / cos(a) * zoom)
-		var color = Look.material_color(layer["material"], Materials.materials[layer["material"]]["group"])
+		var color = FillerFX.tint(layer, Look.material_color(layer["material"], Materials.materials[layer["material"]]["group"]))
 		var points = PackedVector2Array([Vector2(x + lean, middle - half), Vector2(end + lean, middle - half),
 				Vector2(end - lean, middle + half), Vector2(x - lean, middle + half)])
 		layers.append({"start": x, "end": end, "color": color, "layer": layer, "shape": points})
@@ -415,7 +426,7 @@ func draw_shell(nose, turn, left):
 		if p.y < -0.01:
 			points.append(Vector2(p.x, -p.y))
 	points.append(Vector2(-length, r))
-	var color = SHELL_COLORS[shell["type"]]
+	var color = FillerFX.tint(shell, SHELL_COLORS[shell["type"]])
 	pen.draw_colored_polygon(points, color)
 	if shell["type"] == "HVAP":
 		draw_core(Vector2(-gap(), 0))

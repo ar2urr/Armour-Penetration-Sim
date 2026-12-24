@@ -52,7 +52,7 @@ func help_text():
 	return """Make a shell on the left and armour on the right with numbers instead of drawing.
 
 1. Open a ready made design and change it, or build your own. Hold the mouse over a name to see what it means.
-2. Add layers to the armour. The first one is on the outside.
+2. Add layers from the outside in. Filler FX on the shell and each layer changes colour and impact flashes only.
 3. Press Fire (F) to see what happens.
 4. Give your design a name and press Save to keep it."""
 
@@ -129,6 +129,7 @@ func show_shell_fields():
 	clear(shell_fields)
 	var f = shell_fields
 	add_choice(f, "Type", shell, "type", SHELL_TYPES, show_shell_fields)
+	add_filler_picker(f, shell)
 	add_number(f, "Calibre", shell, "calibre_mm", 20, 200, 0.1, "mm", "Width of the gun barrel")
 	var speed = add_number(f, "Speed", shell, "velocity", 200, 2000, 1, "m/s", "Speed when it leaves the gun")
 	add_button(f, "Use a normal speed for this gun", func(): speed.value = round(Designer.normal_speed(shell)),
@@ -180,6 +181,7 @@ func add_layer_card(i):
 		show_layers()
 		design_changed())
 
+	add_filler_picker(list, layer)
 	add_number(list, "Thickness", layer, "thickness_mm", 1, 10000, 1, "mm")
 	add_number(list, "Gap behind", layer, "gap_mm", 0, 2000, 5, "mm", "Empty space behind this layer")
 	if layer["material"] == "armour_steel":

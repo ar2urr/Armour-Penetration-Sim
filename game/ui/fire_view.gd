@@ -165,7 +165,7 @@ func make_shot():
 		for p in part["points"]:
 			shape.append(Vector2(p[0], p[1]) - entry)
 		var empty = part["material"] == "empty"
-		scene["parts"].append({"shape": shape, "color": null if empty else part_color(part["material"]),
+		scene["parts"].append({"shape": shape, "color": null if empty else FillerFX.tint(part, part_color(part["material"])),
 				"metal": not empty and Materials.materials[part["material"]]["group"] == "metal"})
 	for layer in layers:
 		scene["layers"].append({"part": layer["part"], "start": layer["start_mm"] - start, "end": layer["end_mm"] - start})
@@ -189,7 +189,7 @@ func make_shot():
 			kind = GrainShot.ROD
 		elif i == info["penetrator"] and info["kind"] != "heat":
 			kind = GrainShot.SHELL
-		scene["shell"].append({"shape": shape, "color": shell_color(part["material"]), "kind": kind})
+		scene["shell"].append({"shape": shape, "color": shell_part_color(part), "kind": kind})
 	if info["kind"] == "rod":
 		scene["rod_left"] = result["residual_length_mm"] / info["working_mm"] if result["perforated"] else 1.5 * info["width_mm"] / info["working_mm"]
 	if result["ricochet"]:
@@ -204,6 +204,9 @@ func fill(points, color):
 func part_color(material):
 	var group = Materials.materials[material]["group"] if Materials.materials.has(material) else ""
 	return Look.material_color(material, group)
+
+func shell_part_color(part):
+	return FillerFX.tint(part, shell_color(part["material"]))
 
 func shell_color(material):
 	if material == "armour_steel":
@@ -232,7 +235,7 @@ func draw_picture():
 	for i in range(shapes.size()):
 		var part = armour["parts"][i]
 		var points = shapes[i].duplicate()
-		var color = part_color(part["material"])
+		var color = FillerFX.tint(part, part_color(part["material"]))
 		fill(points, PAPER if part["material"] == "empty" else color)
 		points.append(points[0])
 		if smooth and part["material"] != "empty":
@@ -419,7 +422,7 @@ func draw_outer_parts(nose, left, start, angle):
 			continue
 		for side in [1, -1]:
 			for piece in Geometry2D.clip_polygons(shell_points(i, side, front, on_line(nose), angle, 1.0), behind):
-				fill(piece, shell_color(material).darkened(0.25))
+				fill(piece, shell_part_color(shell["parts"][i]).darkened(0.25))
 
 func tip_of(i):
 	return Shapes.biggest(shell["parts"][i]["points"], 0)
@@ -440,7 +443,7 @@ func draw_shell(pos, angle, left, only_core):
 		if only_core and i != info["penetrator"]:
 			continue
 		for side in [1, -1]:
-			fill(shell_points(i, side, front, pos, angle, left), shell_color(shell["parts"][i]["material"]))
+			fill(shell_points(i, side, front, pos, angle, left), shell_part_color(shell["parts"][i]))
 	if only_core and smooth:
 		# light edge, so dark cores are visible in a dark hole
 		for side in [1, -1]:
@@ -459,11 +462,11 @@ func draw_used_rod(nose, left):
 	points.append(Vector2(1.5 * head, head))
 	points.append(Vector2(2.5 * head, r))
 	fill(Deform.tunnel(points, to_screen(aim), Vector2(direction.x, -direction.y), nose * zoom, (nose - info["working_mm"] * left) * zoom),
-			shell_color(shell["parts"][info["penetrator"]]["material"]))
+			shell_part_color(shell["parts"][info["penetrator"]]))
 
 # a shell that broke up
 func draw_pieces(nose, angle):
-	var color = shell_color(shell["parts"][info["penetrator"]]["material"])
+	var color = shell_part_color(shell["parts"][info["penetrator"]])
 	var broken = clamp((nose - layers[0]["start_mm"]) / info["width_mm"], 0.0, 1.0)
 	var free_from = layers[-1]["end_mm"] * zoom if result["perforated"] else INF
 	for side in [1, -1]:
@@ -494,6 +497,16 @@ func draw_overlay():
 	write(Vector2(12, 20), "Click or drag to choose where to hit", Look.MUTED)
 	if shell == null:
 		return
+	if result != null and not layers.is_empty():
+		for id in FillerFX.shell_ids(shell["parts"]):
+			FillerFX.burst(pen, on_line(layers[0]["start_mm"]), id, time - FLY_END)
+		for i in range(min(layers.size(), result["layers"].size())):
+			var part = armour["parts"][layers[i]["part"]]
+			if FillerFX.selected(part) == "":
+				continue
+			var start = layers[i]["start_mm"]
+			var hit_time = layer_time(start, layers[0]["start_mm"], deepest(), FLY_END, HOLE_END, gap() > 0)
+			FillerFX.burst(pen, on_line(start), FillerFX.selected(part), time - hit_time, true)
 	# number of every layer, next to the line of fire
 	var last = Vector2(-100, 0)
 	for i in range(layers.size()):

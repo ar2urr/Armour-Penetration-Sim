@@ -2,6 +2,7 @@
 # drag to turn it, scroll to zoom
 extends SubViewportContainer
 
+const FillerFX = preload("res://ui/filler_fx.gd")
 const Look = preload("res://ui/look.gd")
 const Materials = preload("res://solver/materials.gd")
 const SIDES = 40
@@ -126,14 +127,15 @@ func show_parts(parts):
 		var mesh = MeshInstance3D.new()
 		mesh.mesh = tool.commit()
 		if mesh.mesh.get_surface_count() > 0:
-			mesh.material_override = make_material(parts[i]["material"])
+			mesh.material_override = make_material(parts[i])
 			model.add_child(mesh)
 	redraw()
 
-func make_material(material):
+func make_material(part):
+	var material = part["material"]
 	var group = Materials.materials[material]["group"] if Materials.materials.has(material) else ""
 	var look = StandardMaterial3D.new()
-	look.albedo_color = Look.material_color(material, group)
+	look.albedo_color = FillerFX.tint(part, Look.material_color(material, group))
 	look.metallic = 0.35 if group == "metal" else 0.0
 	look.roughness = 0.45 if group == "metal" else 0.85
 	look.cull_mode = BaseMaterial3D.CULL_DISABLED

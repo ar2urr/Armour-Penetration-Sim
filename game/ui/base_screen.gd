@@ -1,6 +1,7 @@
 # things that every screen needs: labels, sliders, menus, and saving designs
 extends PanelContainer
 
+const FillerFX = preload("res://ui/filler_fx.gd")
 const Look = preload("res://ui/look.gd")
 const Materials = preload("res://solver/materials.gd")
 const TimeBar = preload("res://ui/time_bar.gd")
@@ -158,6 +159,38 @@ func add_choice(parent, text, target, key, options, after = null):
 		target[key] = menu.get_item_metadata(i)
 		if after != null:
 			after.call()
+		design_changed())
+	return menu
+
+# One picker per part. The stored ID stays independent of the base material.
+func add_filler_picker(parent, part, before = Callable()):
+	var row = HBoxContainer.new()
+	parent.add_child(row)
+	var label = add_label(row, "Filler FX", Look.MUTED, 13)
+	var menu = preload("res://ui/picker.gd").new()
+	menu.name = "FillerPicker"
+	row.add_child(menu)
+	menu.add_row("None", "")
+	var ids = FillerFX.names()
+	menu.add_title("%d fillers · visual effects only" % ids.size())
+	for id in ids:
+		menu.add_row(FillerFX.display_name(id), id, id.replace("_", " ") + " " + FillerFX.ITEMS.data["fillers"][id]["name"])
+	var refresh = func():
+		var id = FillerFX.selected(part)
+		menu.show_value(id)
+		label.add_theme_color_override("font_color", Look.MUTED if id == "" else FillerFX.color(id))
+		menu.tooltip_text = menu.text + "\nChanges the colour and impact flash only."
+	refresh.call()
+	menu.picked.connect(func(id):
+		if id == FillerFX.selected(part):
+			return
+		if before.is_valid():
+			before.call()
+		if id == "":
+			part.erase(FillerFX.FIELD)
+		else:
+			part[FillerFX.FIELD] = id
+		refresh.call()
 		design_changed())
 	return menu
 

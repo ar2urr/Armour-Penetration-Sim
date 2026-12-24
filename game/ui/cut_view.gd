@@ -565,6 +565,8 @@ func draw_overlay():
 	if result == null or result["path"].is_empty():
 		write(Vector2(0, size.y / 2), "Fire to see what happens inside of the armour", Look.MUTED, 14, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		return
+	for id in ammo.get("shell_fx", []):
+		FillerFX.burst(pen, to_screen(Vector2.ZERO), id, time - TankView.FLY_END)
 	# how big it is
 	var step = 1000.0 if zoom * 1000 < size.x * 0.5 else 100.0
 	var from = Vector2(size.x - 12 - step * zoom, size.y - 12)

@@ -425,6 +425,7 @@ func design_changed():
 		shell_label.text = "\n".join(shell_info["problems"])
 		if shell_info["problems"].is_empty():
 			ammo = Shapes.drawn_ammo(shell_screen.drawing, shell_info)
+			ammo["shell_fx"] = FillerFX.shell_ids(shell_screen.drawing["parts"])
 	else:
 		for shell in data["shells"]:
 			if shell["name"] == shell_name:

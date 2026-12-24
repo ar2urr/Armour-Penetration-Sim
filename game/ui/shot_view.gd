@@ -19,6 +19,14 @@ func get_length():
 func can_play():
 	return result != null
 
+# Position a layer's flash on the playback timeline.
+static func layer_time(at, front, end, begin_time, end_time, has_gap):
+	var fraction = clamp((at - front) / max(end - front, 0.001), 0.0, 1.0)
+	# Deform.way_in uses the first quarter of this interval for the outer body.
+	if has_gap and at > front:
+		fraction = 0.25 + 0.75 * fraction
+	return lerp(begin_time, end_time, fraction)
+
 func play():
 	time = 0.0
 	paused = false

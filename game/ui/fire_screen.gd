@@ -87,6 +87,10 @@ func design_changed():
 				ammo["form_factor"], ammo["drag_table"])
 		fall = hit["fall_angle_deg"]
 		shell_label.text = "Shell: %s, %.1f kg\nHits with %d m/s" % [shell_screen.KIND_NAMES[info["kind"]], info["mass_kg"], hit["velocity"]]
+	var effects = FillerFX.shell_ids(shell["parts"])
+	if not effects.is_empty():
+		var names_used = effects.map(func(id): return FillerFX.display_name(id))
+		shell_label.text += "\nFiller FX · " + ", ".join(names_used)
 	# start at the front of the armour
 	var front = 0.0
 	if not armour["parts"].is_empty():
@@ -102,6 +106,9 @@ func design_changed():
 		var layer = layers[i]
 		lines.append("%d. %s: %d mm thick, hit at %d°, %d mm to go through" % [i + 1, Look.nice_name(layer["material"]),
 				round(layer["thickness_mm"]), round(layer["angle"]), round(layer["thickness_mm"] / layer["cos"])])
+		var id = FillerFX.selected(armour["parts"][layer["part"]])
+		if id != "":
+			lines[-1] += "\nFiller FX · " + FillerFX.display_name(id)
 	layer_label.text = "\n".join(lines) if not lines.is_empty() else "Nothing, the shot misses"
 	fire_button.disabled = ammo == null or layers.is_empty()
 	results.show_message("Press Fire to test it")
