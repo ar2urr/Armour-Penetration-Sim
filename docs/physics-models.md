@@ -120,18 +120,20 @@ Differences from Python:
 | Speed after perforation | Literature | Recht-Ipson energy balance, not checked against firings |
 | Fragments behind armour | **Plausible** | Energy is conserved; count, size and cone are assumptions |
 | Spaced armour | **Plausible** | Chains the models above. Losing the cap at the first plate is assumed |
-| Composite and reactive armour | **Plausible** | You supply the equivalent thickness; nothing is predicted |
+| Composite armour | **Plausible** | You supply the equivalent thickness; nothing is predicted |
+| Reactive armour of the tanks | **Estimates** | The share it adds comes from published T-90 figures. The size of a block is a guess. See [Reactive armour](#reactive-armour) |
 | Other materials | Mixed | See [Materials](#materials) |
 | Flawed or face-hardened plate | **Plausible** | Only a `quality` multiplier |
-| Ricochet angles | **Game data** | War Thunder values. They only label shots that have already failed |
+| Ricochet angles | **Game data** | War Thunder values. Above 70° a bounce saves the plate, up to 70° it only labels shots that have already failed. See [Ricochet](#ricochet) |
 | HEAT scatter | **Assumed** | 10 % |
 | Tank sizes and weights | Literature | Compared with published figures, see [Tanks](#tanks) |
 | Tank armour until about 1965 | Approximate | Usual published thicknesses and angles, simplified to flat plates |
 | Composite armour of newer tanks | **Estimates** | The real values are secret |
 | Places of crew, ammo, fuel and electronics | **Plausible** | Typical places for each kind of tank, not measured from drawings |
 | How far fragments go through steel and people | Rough | Fits two usual test fragments within 15 %; drag of a steel ball in gelatin |
-| Fire, explosions, broken parts, who can still fight | **Assumed** | Guesses, chosen to be believable |
-| Penetration of the real rounds | Fitted | Set to the published values in `rounds.csv`, see [Real rounds and explosives](#real-rounds-and-explosives) |
+| Fire, explosions, broken parts, who can still fight | **Assumed** | Guesses, chosen to be believable. The game says so in the results |
+| Free space inside the tanks | **Estimates** | Worked out from our own simplified armour, not compared with real figures |
+| Penetration of the real rounds and most simple shells | Fitted | Set to the published values in `rounds.csv`, see [Real rounds and explosives](#real-rounds-and-explosives) |
 | HE, HESH and filled AP shells | Rough | Published formulas for pressure and speed, but guesses for what they do to armour |
 
 ## Shell model
@@ -153,6 +155,19 @@ Limits of the fit:
 - Shatter is averaged over many shell batches. Real single-batch shatter gaps were sharper than the shallow dip this model gives.
 - Shell masses and core sizes for M79, T33, M93 and M304 are from published sources. The others are nominal values; each shell's offset absorbs the error.
 
+## Ricochet
+
+The firing tests behind the shell model go up to 70°. A shell that bounced off there was counted as one that didn't get through, so the V50 already includes those bounces. Rolling for a bounce again would count them twice.
+
+Above 70° there are no tests. If an AP, APC or tungsten-core shell is fast enough to get through a steel or composite plate there, it can still bounce off, with the chance from `ricochet_probability()`: 50 % at 63° and 100 % from 71°. In practice nearly every hit above 70° bounces. The plate then keeps a scratch, and its depth (the cosine of the angle) is a **guess**.
+
+A shell at least 7 times wider than the plate is thick breaks the plate and doesn't bounce. The angles and the 7 are [War Thunder's rules](https://warthunder.com/en/news/6023-qa-ballistic-update-questions-and-answers-from-the-developers-en?page=2), not measurements. Long rods and HEAT never bounce, because no published rule was found for them.
+
+## Limits of rods and HEAT
+
+- Long rods: the equation is for 0-75°, 150-500 BHN and rods at least 4 times longer than wide. Steeper hits use 75° and other steel uses the nearest hardness, both with a warning. Rods that are too short or too slow count as stopped, also with a warning.
+- HEAT: slope only makes the way through the plate longer. Real fuses can fail in very steep hits. Here they always work, and above 75° there is a warning. The 75 is a **guess**.
+
 ## Materials
 
 ```python
@@ -161,19 +176,19 @@ layers = [make_layer("fibreglass", 50, gap_behind_mm=100), make_layer("titanium_
 simulate(m62, layers)["layers"]   # what happened to each material
 ```
 
-`shared/materials.json` has 60 materials:
+`shared/materials.json` has 61 materials:
 
 - **Metals:** `armour_steel`, `mild_steel`, `stainless_steel_304`, `cast_iron`, `aluminium_2024`, `aluminium_5083`, `aluminium_6061`, `aluminium_7039`, `aluminium_7075`, `titanium`, `titanium_6al4v`, `magnesium_az31b`, `beryllium`, `copper`, `brass`, `nickel`, `zinc`, `tin`, `lead`, `molybdenum`, `tantalum`, `tungsten_alloy`, `depleted_uranium`, `silver`, `gold`
 - **Ceramics and glass:** `alumina`, `silicon_carbide`, `boron_carbide`, `titanium_diboride`, `tungsten_carbide`, `glass`
 - **Plastics and rubber:** `polycarbonate`, `plexiglas`, `nylon`, `polyethylene`, `teflon`, `polystyrene`, `pvc`, `polyurethane`, `epoxy`, `rubber`
-- **Composites:** `fibreglass`, `aramid_kevlar`, `polyethylene_fibre`, `carbon_fibre`, `phenolic_resin`
+- **Composites:** `fibreglass`, `glass_textolite` (the layer in Soviet tank hulls), `aramid_kevlar`, `polyethylene_fibre`, `carbon_fibre`, `phenolic_resin`
 - **Concrete, rock, ground, ice and wood:** `concrete`, `reinforced_concrete`, `high_strength_concrete`, `granite`, `basalt`, `limestone`, `sandstone`, `volcanic_tuff`, `sand`, `dry_soil`, `wet_clay`, `frozen_soil`, `ice`, `plywood`
 
 ### How each kind of layer stops a shot
 
 | Layer | Shells | Long rods | HEAT |
 |---|---|---|---|
-| Metals, plastics, composites | Changed to mm of armour steel with Tate's (1986) hole-opening pressure, plus the effort of pushing heavy or soft material aside | Same erosion model as steel, with the material's own density and resistance | Density law |
+| Metals, plastics, composites | Changed to mm of armour steel with Tate's (1986) hole-opening pressure, plus the effort of pushing heavy or soft material aside | Same erosion model as steel, with the material's own density and resistance | Density law, except `glass_textolite`: 0.63 mm of steel per mm, see [Tanks](#tanks) |
 | Glass and ceramics | A fixed factor: glass from tests, ceramics a **guess**. Hard ceramics always break the shell | Resistance from published rod tests on alumina; the others are read from ranges | Density law |
 | Concrete | Forrestal et al. (1993), with the NDRC formula for the back of the wall breaking out | As above | Density law |
 | Rock, soil, ice, wood | Young's equations (Sandia, 1997) | As above | Density law |
@@ -182,7 +197,7 @@ simulate(m62, layers)["layers"]   # what happened to each material
 
 | Value | Meaning | Trust |
 |---|---|---|
-| `shock_pressure_gpa`, `compression_percent` | Highest pressure and squeeze right after the hit | Good for the 34 materials with `"shock_data": "measured"`; approximate for the other 26 |
+| `shock_pressure_gpa`, `compression_percent` | Highest pressure and squeeze right after the hit | Good for the 34 materials with `"shock_data": "measured"`; approximate for the other 27 |
 | `hole_pressure_gpa` | Pressure at the bottom of the hole while it gets deeper | Approximate |
 | `shock_temperature_c`, `after_shock_temperature_c` | Temperature while squeezed, and once the pressure is gone | Reasonable for shells. Under a HEAT jet the squeezed temperature is probably too high |
 | `hole_temperature_c`, `melted_percent`, `heat_effect` | Thin skin around the hole, not the whole plate. Some materials soften, burn or break down instead of melting | Rough |
@@ -238,12 +253,34 @@ How good the numbers are:
 - Length and width are within 3.5 % of the published figures for 67 of the 71 tanks that were compared. The others are mostly other versions of the same tank. Heights are to the turret roof, so tanks with a high cupola look lower than in most tables.
 - As a check on the armour, all of it together should weigh a believable share of the tank. It is between about 20 % and 70 % for all of them, and about half for most medium and heavy tanks.
 - Plate thicknesses were compared with the [War Thunder wiki](https://wiki.warthunder.com/ground) for the tanks with plain steel armour: 200 of 249 were within 15 % (or 3 mm). After that the S35, IS-3, T-55, M48 and Chieftain were changed, but only where another source or the way the plate was measured agreed. The rest are often other versions of the same tank, or curved armour that has no single thickness. Angles and turret shapes are simplified and were not checked. Curved armour is made of flat plates.
-- The upper front of the T-64A (80 mm steel, 105 mm glass fibre, 20 mm steel), T-72A (60, 105, 50) and T-80B (60, 105, 45) is shot through layer by layer. This gives 11-14 % less protection than published: T-64A 295 mm against rods and 395 mm against HEAT (published 330 and 450), T-72A 320 and 420 mm (published 360-400 and 490). The T-80B layers come from a forum post and have nothing to compare with.
-- Other composite armour is given as the steel it is worth, from the front or the side. For tanks that normally have reactive armour it is counted in, but it never gets used up.
+- The upper front of the T-64A (80 mm steel, 105 mm glass textolite, 20 mm steel), T-72A (60, 105, 50) and T-80B (60, 105, 45) is shot through layer by layer:
+
+  | Tank | Rods, model | Rods, published | HEAT, model | HEAT, published |
+  |---|---|---|---|---|
+  | T-64A | 308 mm | 330 mm | 446 mm | 450 mm |
+  | T-72A | 336 mm | 360-400 mm | 472 mm | 490 mm |
+  | T-80B | 324 mm | nothing good found | 460 mm | nothing good found |
+
+  The steel has 306 BHN, the middle of the published 302-311. The textolite stops a jet like 0.63 mm of steel per mm, from the published value of 2.68 times as good as steel for the same weight. That number was worked out from the 450 mm of the T-64A, so only the T-72A is a real check for HEAT. Against rods the result is still 7 % (T-64A) and 7-16 % (T-72A) too low. The T-80B layers come from a forum post.
+- Other composite armour is given as the steel it is worth, from the front or the side.
+- The free space inside (`volume_m3`) is the space between the plates of our tank, without the engine room, the big parts and the crew. It decides how much an explosion inside hurts the crew. It goes from 3 m³ (R35) to about 26 m³ (Leopard 2A6), and up to 41 m³ for the tanks of the First World War. The big modern ones are probably too large, because their side boxes and thick armour are simplified. No good published figures were found to compare with.
+- Side skirts and gun shields are real plates for the solver, and so are wheels and tracks: they use up a shell's speed, and HE and HESH go off on them.
+
+### Reactive armour
+
+The T-90A, T-84 Oplot, Type 99A and Arjun Mk 1A have reactive armour on the composite plates of the hull front, the turret front and sides, and the skirts. Their published strength counts it in. In `damage.py`:
+
+- The first shell that hits a place meets the full value and uses up the block. After that the armour within 200 mm of that place (a **guess**, about one block) is bare.
+- Bare armour has 67 % of the strength against shells and 56 % against HEAT. That comes from the [T-90](https://en.wikipedia.org/wiki/T-90) figures with and without Kontakt-5. Nothing like that was found for the other three, so they use the same shares as an **estimate**.
+- A tandem HEAT shell sets the block off with its small first charge, and the main jet meets bare armour. If the block is already gone there is no difference to a normal HEAT shell. HE and HESH set it off too.
+- Shells up to 30 mm don't [set it off](https://en.wikipedia.org/wiki/Reactive_armour), and it doesn't help against them.
+- The T-14 and K2 are left out. Nothing was found that says how much of their strength is reactive.
+
+It is a fixed amount of extra steel. The moving plates of a real block bend and break a rod, and that is not modelled. The blocks in the picture don't disappear.
 
 ### How the tanks look
 
-The solver only knows the plates and the parts inside. Everything that makes a tank look real is drawn on top and a shell doesn't notice it: camouflage, hatches, boxes, exhausts, skirts and blocks of explosive armour, tools, antennas, markings. So a storage box or an explosive block in the picture never stops anything. A cast turret is drawn round, but the solver uses its flat plates, so the picture and the plates can differ by a few centimetres.
+The solver only knows the plates and the parts inside. Everything that makes a tank look real is drawn on top and a shell doesn't notice it: camouflage, hatches, boxes, exhausts, tools, antennas, markings. So a storage box in the picture never stops anything. The drawn blocks of reactive armour are only a picture too: the solver uses the plates listed in [Reactive armour](#reactive-armour), and skirts count where the tank has a skirt plate. A cast turret is drawn round, but the solver uses its flat plates, so the picture and the plates can differ by a few centimetres.
 
 - `game/ui/tank_looks.gd` says what every tank has. Change one line there to change a tank.
 - `game/ui/tank_details.gd` turns that into simple shapes and puts them on the armour.
@@ -264,10 +301,11 @@ The two `.csv.import` files only tell Godot to leave the tables alone, or it wou
 How a row becomes a shell:
 
 - Calibre, weight, speed and explosive are used as they are in the file.
-- The file doesn't say how big a tungsten core, a rod or a HEAT cone is, and different armies measured penetration in different ways. So one free value per round is chosen to give the published penetration: the limit speed for AP, APC and tungsten cores, the shape of a rod with a known weight, and the quality of a HEAT jet. 90 % of the 274 published values are met within 10 %, and 98 % within 20 %. This is a fit, **not a test of the physics**.
-- Without that fit the AP and APC formula alone is about 6-12 % too high for German, British and US capped shells, but often 30-60 % too high for Soviet shells and for small uncapped ones, and even more far away. The simple shells at the top of the list still use the formula alone, so for example the simple 122 mm AP gets through much more than the real BR-471.
-- What is missing is filled in: usual muzzle velocities for 38 rounds, weights from shells of the same size, TNT when the explosive isn't named, and about 10 % (HE) or 0.7 % (AP) of the weight when its amount isn't known. These values are from general knowledge, not from a source. The tooltip under the shell list says what was estimated for each round.
-- Tandem HEAT warheads work like normal ones, because reactive armour isn't used up in the game.
+- The file doesn't say how big a tungsten core, a rod or a HEAT cone is, and different armies measured penetration in different ways. So one free value per round is chosen to give the published penetration: the limit speed for AP, APC and tungsten cores, the shape of a rod with a known weight, and the quality of a HEAT jet. 90 % of the 275 published values are met within 10 %, and 98 % within 20 %. This is a fit, **not a test of the physics**.
+- Without that fit the AP and APC formula alone is about 6-12 % too high for German, British and US capped shells, but often 30-60 % too high for Soviet shells and for small uncapped ones, and even more far away. 18 of the 29 simple shells at the top of the list are fitted to a real round in the same way (`"like"` in `shared/tanks.json`). The other 11 have no published values or are rods that use the equation directly. The game calls those "not fitted to a real round".
+- What is missing is filled in: usual muzzle velocities for 20 rounds, weights from shells of the same size, TNT when the explosive isn't named, and about 10 % (HE) or 0.7 % (AP) of the weight when its amount isn't known. These values are from general knowledge, not from a source. 71 of the 167 rounds still have at least one. The line "Estimated:" under the shell list names them.
+- Values that were added to the file later have their own source in the `notes` column. For the 125 mm rods the weight without the sabot is used for the rod, which still includes the fins.
+- Tandem HEAT warheads only differ from normal ones against [reactive armour](#reactive-armour).
 
 What explosives do (`blast.py`, `damage.py`):
 
@@ -277,7 +315,7 @@ What explosives do (`blast.py`, `damage.py`):
 | Speed of the pieces of the shell | Gurney equation for a tube |
 | Size of the pieces | Mott's rule for thicker walls, set to give about 2000 pieces for a 155 mm shell. At most 80 are followed |
 | Shock wave | Sadovsky's formula for open air |
-| Pressure that stays in the tank | Common formula for closed rooms, every tank has 8 m³ (a **guess**) |
+| Pressure that stays in the tank | Common formula for closed rooms with the free space of each tank, see [Tanks](#tanks). Test stands have 8 m³ (a **guess**) |
 | Pressure that wounds | Rough limits: 100, 500 and 1000 kPa for the short shock wave, 100, 200 and 400 kPa for pressure that stays |
 | Filled AP shells | Explode 0.3-1.5 m behind the armour if it was at least 0.2 calibres thick. One that broke up goes off right behind the armour with half of its strength. All **guesses** |
 | Sensitive explosives in AP shells | Go off on the armour. Real shells had wax mixed in, so this only happens when you choose another explosive |
@@ -303,8 +341,9 @@ Yaw, plate edges and weld seams, cracks from earlier hits, long rods against mov
 - Drag tables: G1 and G7 from the [ballistics-engine](https://docs.rs/crate/ballistics-engine/0.32.0) package.
 - Tank sizes, weights, crews and engines: the fact boxes of the Wikipedia articles about each tank, read in December 2026.
 - Armour thicknesses to compare with: [War Thunder wiki](https://wiki.warthunder.com/ground), read in December 2026. It is a game, so it is not proof on its own.
-- T-64A and T-72A armour layers and strength: [Tankograd, T-72 part 2](https://thesovietarmourblog.blogspot.com/2017/12/t-72-part-2.html). T-80B layers: [War Thunder forum](https://forum.warthunder.com/t/making-russian-tank-protection-more-realistic/14125).
+- Reactive armour: Wikipedia articles about the [T-90](https://en.wikipedia.org/wiki/T-90), [Kontakt-5](https://en.wikipedia.org/wiki/Kontakt-5) and [reactive armour](https://en.wikipedia.org/wiki/Reactive_armour).
+- T-64A and T-72A armour layers, hardness and strength: [Tankograd, T-72 part 2](https://thesovietarmourblog.blogspot.com/2017/12/t-72-part-2.html). T-80B layers: [War Thunder forum](https://forum.warthunder.com/t/making-russian-tank-protection-more-realistic/14125).
 - Real rounds and explosives: every row of `game/data/rounds.csv` and `fillers.csv` has its own source.
 - 76 mm against the Panther: [DTIC AD1045347](https://archive.org/details/DTIC_AD1045347).
 
-`full_calibre.py` and `drag.py` are the earlier, simpler models. They remain as independent checks and for the ricochet label.
+`full_calibre.py` and `drag.py` are the earlier, simpler models. They remain as independent checks and for the ricochet angles.

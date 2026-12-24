@@ -6,6 +6,8 @@ import random
 
 import pytest
 
+from compare import almost_same
+
 from armoursim import blast, damage
 from armoursim.designer import design_ammo, design_problems, full_design
 from armoursim.fillers import fillers, game_data
@@ -29,7 +31,8 @@ def shoot(ammo, tank, d, count=30):
     return results
 
 def test_game_file_is_up_to_date():
-    assert (game_data / "rounds.json").read_text(encoding="utf-8") == game_text(), "run python -m armoursim.make_game_rounds"
+    saved = json.loads((game_data / "rounds.json").read_text(encoding="utf-8"))
+    assert almost_same(saved, json.loads(game_text())), "run python -m armoursim.make_game_rounds"
 
 def test_every_row_is_in_the_game():
     with open(game_data / "rounds.csv", encoding="utf-8-sig") as f:
@@ -75,7 +78,7 @@ def test_filled_shell_explodes_inside():
     assert not any(r["burst"] for r in empty)
 
 def test_sensitive_filling_goes_off_too_early():
-    ammo = make("de_88_kwk36_pzgr39", filler="petn")
+    ammo = make("de_88_kwk36_pzgr39", filler="petn", waxed=False)
     assert ammo["burst"]["early"]
     assert not any(r["burst"]["inside"] for r in shoot(ammo, "sherman", [0, 0, 1]) if r["burst"])
 

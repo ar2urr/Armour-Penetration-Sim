@@ -3,6 +3,7 @@
 extends SceneTree
 
 const Damage = preload("res://solver/damage.gd")
+const Designer = preload("res://solver/designer.gd")
 const Rays = preload("res://solver/rays.gd")
 const TankView = preload("res://ui/tank_view.gd")
 const Details = preload("res://ui/tank_details.gd")
@@ -62,6 +63,30 @@ func check_explosives(screen):
 			for time in [0.51, 0.3, 0.6, 0.5]:
 				one._process(time)
 	check("HESH breaks pieces off", spalled)
+
+# reactive armour works once, and the player can read about it
+func check_reactive_armour(screen):
+	screen.open_tank("t90")
+	screen.open_shell("125 mm tungsten rod")
+	check("says it is only an example", "not fitted" in screen.shell_label.text)
+	screen.set_keep(true)
+	screen.aim(Vector3(9000, 1100, 350), Vector3(-1, 0, 0))
+	check("block is ready", "still unused" in screen.aim_label.text)
+	screen.fire()
+	check("block went off", "went off" in screen.notes_label.text and screen.damage["blocks"].size() == 1)
+	screen.show_aim()
+	check("block is used up", "used up" in screen.aim_label.text)
+	screen.fire()
+	check("only once", "already used up" in screen.notes_label.text and screen.damage["blocks"].size() == 1)
+	screen.repair()
+	check("new block after the repair", "still unused" in screen.aim_label.text)
+	for shell in Designer.rounds_file["rounds"]:
+		if shell["id"] == "su_rpg7_pg7vr":
+			screen.open_shell(shell["name"])
+	check("tandem", "first charge" in screen.aim_label.text and "Estimated: " in screen.shell_label.text)
+	screen.set_keep(false)
+	screen.open_shell("88 mm APC (Tiger I)")
+	check("fitted shell", "PzGr. 39" in screen.shell_label.text and "Published" in screen.shell_label.tooltip_text)
 
 # the same tank again and again
 func check_many_shots(screen, view):
@@ -459,6 +484,7 @@ func run():
 
 	await check_modes(screen)
 	check_explosives(screen)
+	check_reactive_armour(screen)
 	check_many_shots(screen, screen.view)
 	check_looks(screen, screen.view)
 	check_time(screen, screen.view)

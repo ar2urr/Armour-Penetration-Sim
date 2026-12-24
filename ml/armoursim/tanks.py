@@ -277,14 +277,55 @@ def build_turret(t, base, tank, where):
         tank["plates"].append(make_armour("Gun shield", points, t["mantlet"][2:], middle, where, t.get("cast", "plan" not in t), outer=True))
     return y
 
+# the numbers in tanks.json count reactive armour in, so save what is left of a plate when its block is gone
+# only for the front and the skirts, and only for composite plates
+def add_reactive(tank):
+    shares = tanks_file["reactive"]["tanks"].get(tank["id"])
+    if shares is None:
+        return
+    for plate in tank["plates"]:
+        covered = "skirt" in plate["name"] or plate["name"] in ["Hull front", "Turret front", "Turret left side", "Turret right side"]
+        if covered and plate["composite"]:
+            plate["era"] = {"ke": plate["ke"] * shares[0], "ce": plate["ce"] * shares[1]}
+
+# free space (m^3) for the crew, the pressure of an explosion depends on it
+# note: an estimate, the shape of the armour is only roughly right and small things inside are missing
+def free_volume(tank, room):
+    volume = 0.0
+    for plate in tank["plates"]:
+        if plate["outer"] or plate["name"] == "Engine room wall":
+            continue
+        # every plate and the middle of the tank make a pyramid, all of them together are the whole inside
+        # the armour itself is taken away again
+        area = plate_area(plate) * 1e6
+        volume += area * dot(plate["points"][0], plate["normal"]) / 3 - area * plate["mm"]
+    # the engine has its own room behind a wall
+    engine_room = [0.0, 0.0]
+    for plate in tank["plates"]:
+        if plate["name"] == "Engine room wall":
+            wall = plate["points"][0][0]
+            engine_room = [wall, 1e5] if wall > room["x"] else [-1e5, wall]
+            tall = room["step"] - room["floor"]
+            volume -= room["bay"] * 2 * (room["low"] * tall + room["high"] * (room["top"] - room["step"]))
+    for part in tank["parts"]:
+        x, y, z = part["size"]
+        if not part["outside"] and not engine_room[0] < part["center"][0] < engine_room[1]:
+            volume -= x * y * z * (math.pi / 4 if part["type"] == "tube" else 1.0)
+    # a person takes about 0.08 m^3
+    return volume / 1e9 - 0.08 * len(tank["crew"])
+
+# m^2 of one side of the plate, without the hole
+def plate_area(plate):
+    normal = [0.0, 0.0, 0.0]
+    for i in range(len(plate["points"])):
+        normal = add(normal, cross(plate["points"][i - 1], plate["points"][i]))
+    return math.sqrt(dot(normal, normal)) / 2 / 1e6
+
 # weight of all the armour in tonnes, composite armour is lighter than steel
 def steel_weight(tank):
     total = 0.0
     for plate in tank["plates"]:
-        normal = [0.0, 0.0, 0.0]
-        for i in range(len(plate["points"])):
-            normal = add(normal, cross(plate["points"][i - 1], plate["points"][i]))
-        area = math.sqrt(dot(normal, normal)) / 2 / 1e6
+        area = plate_area(plate)
         if plate["hole"]:
             area = max(0.0, area - math.pi * (plate["hole"][2] / 1000) ** 2)
         total += area * plate["mm"] * (4.5 if plate["composite"] else 7.85) / 1000
@@ -750,6 +791,8 @@ def build_tank(name):
     build_crew(spec, tank, room)
     fit_parts(tank, room)
     fit_crew(tank, room)
+    add_reactive(tank)
+    tank["volume_m3"] = free_volume(tank, room)
     tank["room"] = room
     tank["bhn"] = float(h.get("bhn", 260))
     return rounded(tank)
@@ -757,7 +800,8 @@ def build_tank(name):
 # short numbers, so the files for the game stay small
 def rounded(value):
     if isinstance(value, float):
-        return round(value, 4) if abs(value) <= 1 else round(value, 1)
+        # + 0.0 turns -0.0 into 0.0, which of them comes out depends on the computer
+        return (round(value, 4) if abs(value) <= 1 else round(value, 1)) + 0.0
     if isinstance(value, dict):
         return {key: rounded(v) for key, v in value.items()}
     if isinstance(value, (list, tuple)):

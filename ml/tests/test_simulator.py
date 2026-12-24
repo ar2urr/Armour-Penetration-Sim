@@ -1,3 +1,4 @@
+import math
 import random
 
 import pytest
@@ -60,3 +61,41 @@ def test_warnings():
 
 def test_no_armour():
     assert simulate(m62, [])["perforated"]
+
+# --- bouncing off ---
+
+def steep_shots(ammo, plate, angle, count=200):
+    return [simulate(ammo, [plate], slope_deg=angle, rng=random.Random(i)) for i in range(count)]
+
+def test_steep_ricochet_saves_the_plate():
+    # at 74 degrees every shell bounces, also from a plate it would have beaten
+    results = steep_shots(m62, make_plate(15), 74)
+    assert all(r["ricochet"] and not r["perforated"] for r in results)
+    # up to 70 degrees the bounces are already in the firing tests, so nothing changes there
+    assert sum(r["perforated"] for r in steep_shots(m62, make_plate(15), 65)) > 190
+
+def test_very_thin_plates_break_instead():
+    # 76.2 mm shell and 10 mm of steel: more than 7 times wider
+    results = steep_shots(m62, make_plate(10), 74)
+    assert not any(r["ricochet"] and r["stopped_share"] == math.cos(math.radians(74)) for r in results)
+    assert sum(r["perforated"] for r in results) > 190
+
+def test_rods_and_heat_do_not_bounce():
+    for ammo in [rod, heat]:
+        assert not any(r["ricochet"] for r in steep_shots(ammo, make_plate(15), 74, 20))
+
+# --- outside of the tested range ---
+
+def test_rods_outside_the_equation():
+    for bhn, used in [(100, 150), (600, 500)]:
+        result = simulate(rod, [make_plate(100, bhn)], rng=random.Random(1))
+        same = simulate(rod, [make_plate(100, used)], rng=random.Random(1))
+        assert result["residual_velocity"] == same["residual_velocity"]
+        assert any("outside the long-rod equation" in w for w in result["warnings"]) and not same["warnings"]
+    short = make_ammo(1650, 40, 4.5, make_rod(80, 25), 1.0, "G7")
+    result = simulate(short, [make_plate(10)], rng=random.Random(1))
+    assert not result["perforated"] and "too short" in result["warnings"][0]
+
+def test_heat_warns_when_the_fuse_could_fail():
+    assert any("fuse" in w for w in simulate(heat, [make_plate(10)], slope_deg=80)["warnings"])
+    assert not simulate(heat, [make_plate(10)], slope_deg=70)["warnings"]

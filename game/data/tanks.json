@@ -7,7 +7,8 @@
    "calibre_mm": 13.2,
    "velocity": 785,
    "length_calibres": 4.12,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "57 mm 6-pounder AP",
@@ -16,7 +17,8 @@
    "calibre_mm": 57,
    "velocity": 411,
    "length_calibres": 2.87,
-   "windshield": false
+   "windshield": false,
+   "fitted_to": null
   },
   {
    "name": "77 mm field gun AP",
@@ -25,7 +27,8 @@
    "calibre_mm": 77,
    "velocity": 465,
    "length_calibres": 2.9,
-   "windshield": false
+   "windshield": false,
+   "fitted_to": null
   },
   {
    "name": "37 mm AP (Pak 36)",
@@ -34,7 +37,31 @@
    "calibre_mm": 37,
    "velocity": 745,
    "length_calibres": 2.68,
-   "windshield": true
+   "windshield": false,
+   "fitted_to": "37 mm PzGr. (APHE)",
+   "published": [
+    [
+     100,
+     49.0,
+     0
+    ],
+    [
+     500,
+     40.0,
+     0
+    ],
+    [
+     1000,
+     30.0,
+     0
+    ],
+    [
+     2000,
+     18.0,
+     0
+    ]
+   ],
+   "offset": 0.117
   },
   {
    "name": "45 mm AP",
@@ -43,7 +70,31 @@
    "calibre_mm": 45,
    "velocity": 760,
    "length_calibres": 3.03,
-   "windshield": true
+   "windshield": false,
+   "fitted_to": "45 mm APHE",
+   "published": [
+    [
+     100,
+     61.0,
+     0
+    ],
+    [
+     500,
+     46.0,
+     0
+    ],
+    [
+     1000,
+     32.0,
+     0
+    ],
+    [
+     2000,
+     15.0,
+     0
+    ]
+   ],
+   "offset": 0.45
   },
   {
    "name": "40 mm 2-pounder AP",
@@ -52,7 +103,8 @@
    "calibre_mm": 40,
    "velocity": 792,
    "length_calibres": 3.23,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "50 mm APC (Panzer III)",
@@ -61,7 +113,26 @@
    "calibre_mm": 50,
    "velocity": 835,
    "length_calibres": 3.16,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "50 mm PzGr. 39 (APCBC)",
+   "published": [
+    [
+     100,
+     69.0,
+     0
+    ],
+    [
+     500,
+     59.0,
+     0
+    ],
+    [
+     1000,
+     48.0,
+     0
+    ]
+   ],
+   "offset": 0.374
   },
   {
    "name": "75 mm APC (Sherman)",
@@ -70,7 +141,31 @@
    "calibre_mm": 75,
    "velocity": 618,
    "length_calibres": 3.04,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "75 mm APC M61 (APCBC-HE-T)",
+   "published": [
+    [
+     100,
+     88.0,
+     0
+    ],
+    [
+     500,
+     81.0,
+     0
+    ],
+    [
+     1000,
+     73.0,
+     0
+    ],
+    [
+     2000,
+     59.0,
+     0
+    ]
+   ],
+   "offset": 0.142
   },
   {
    "name": "75 mm APC (Panzer IV)",
@@ -79,7 +174,31 @@
    "calibre_mm": 75,
    "velocity": 750,
    "length_calibres": 3.1,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "75 mm PzGr. Patr. 39 KwK 40 (APCBC-HE)",
+   "published": [
+    [
+     100,
+     106.0,
+     0
+    ],
+    [
+     500,
+     96.0,
+     0
+    ],
+    [
+     1000,
+     85.0,
+     0
+    ],
+    [
+     2000,
+     64.0,
+     0
+    ]
+   ],
+   "offset": 0.241
   },
   {
    "name": "76 mm AP (T-34)",
@@ -88,7 +207,31 @@
    "calibre_mm": 76.2,
    "velocity": 655,
    "length_calibres": 2.8,
-   "windshield": true
+   "windshield": false,
+   "fitted_to": "76.2 mm BR-350A (APHE)",
+   "published": [
+    [
+     100,
+     82.0,
+     0
+    ],
+    [
+     500,
+     75.0,
+     0
+    ],
+    [
+     1000,
+     67.0,
+     0
+    ],
+    [
+     2000,
+     53.0,
+     0
+    ]
+   ],
+   "offset": 0.227
   },
   {
    "name": "75 mm APC (Panther)",
@@ -97,7 +240,31 @@
    "calibre_mm": 75,
    "velocity": 935,
    "length_calibres": 3.1,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "75 mm PzGr. 39/42 (APCBC-HE)",
+   "published": [
+    [
+     100,
+     138.0,
+     30
+    ],
+    [
+     500,
+     124.0,
+     30
+    ],
+    [
+     1000,
+     112.0,
+     30
+    ],
+    [
+     2000,
+     89.0,
+     30
+    ]
+   ],
+   "offset": 0.04
   },
   {
    "name": "85 mm AP (T-34-85)",
@@ -106,7 +273,31 @@
    "calibre_mm": 85,
    "velocity": 792,
    "length_calibres": 2.92,
-   "windshield": true
+   "windshield": false,
+   "fitted_to": "85 mm AP (BR-365 type) (APHE)",
+   "published": [
+    [
+     100,
+     142.0,
+     0
+    ],
+    [
+     500,
+     125.0,
+     0
+    ],
+    [
+     1000,
+     107.0,
+     0
+    ],
+    [
+     2000,
+     78.0,
+     0
+    ]
+   ],
+   "offset": 0.167
   },
   {
    "name": "88 mm APC (Tiger I)",
@@ -115,7 +306,31 @@
    "calibre_mm": 88,
    "velocity": 773,
    "length_calibres": 2.92,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "88 mm PzGr. 39 (APCBC-HE)",
+   "published": [
+    [
+     100,
+     132.0,
+     30
+    ],
+    [
+     500,
+     110.0,
+     30
+    ],
+    [
+     1000,
+     99.0,
+     30
+    ],
+    [
+     2000,
+     83.0,
+     30
+    ]
+   ],
+   "offset": 0.01
   },
   {
    "name": "88 mm APC (Tiger II)",
@@ -124,7 +339,31 @@
    "calibre_mm": 88,
    "velocity": 1000,
    "length_calibres": 2.92,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "88 mm PzGr. 39/43 (APCBC-HE)",
+   "published": [
+    [
+     100,
+     233.0,
+     0
+    ],
+    [
+     500,
+     219.0,
+     0
+    ],
+    [
+     1000,
+     204.0,
+     0
+    ],
+    [
+     2000,
+     176.0,
+     0
+    ]
+   ],
+   "offset": -0.06
   },
   {
    "name": "17-pounder APC",
@@ -133,7 +372,31 @@
    "calibre_mm": 76.2,
    "velocity": 884,
    "length_calibres": 3.31,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "Shot, APCBC (17 pdr)",
+   "published": [
+    [
+     100,
+     174.0,
+     0
+    ],
+    [
+     500,
+     163.0,
+     0
+    ],
+    [
+     1000,
+     150.0,
+     0
+    ],
+    [
+     2000,
+     126.0,
+     0
+    ]
+   ],
+   "offset": 0.019
   },
   {
    "name": "122 mm AP (IS-2)",
@@ -142,7 +405,26 @@
    "calibre_mm": 121.9,
    "velocity": 795,
    "length_calibres": 2.73,
-   "windshield": true
+   "windshield": false,
+   "fitted_to": "122 mm BR-471 (APHE)",
+   "published": [
+    [
+     500,
+     150.0,
+     0
+    ],
+    [
+     1000,
+     130.0,
+     0
+    ],
+    [
+     2000,
+     100.0,
+     0
+    ]
+   ],
+   "offset": 0.347
   },
   {
    "name": "90 mm tungsten core (Pershing)",
@@ -153,7 +435,31 @@
    "core_length_calibres": 3.25,
    "length_calibres": 3.2,
    "core_diameter_mm": 47.8,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": "90 mm T30E16 HVAP (APCR-T)",
+   "published": [
+    [
+     100,
+     306.0,
+     0
+    ],
+    [
+     500,
+     278.0,
+     0
+    ],
+    [
+     1000,
+     246.0,
+     0
+    ],
+    [
+     2000,
+     193.0,
+     0
+    ]
+   ],
+   "offset": 0.051
   },
   {
    "name": "Bazooka 60 mm HEAT",
@@ -164,8 +470,16 @@
    "length_calibres": 3.2,
    "cone_mm": 54,
    "standoff_mm": 90,
-   "build_quality": 62,
-   "windshield": true
+   "build_quality": 25.9,
+   "windshield": true,
+   "fitted_to": "60 mm M6A3 HEAT rocket (2.36 in)",
+   "published": [
+    [
+     0,
+     76.0,
+     0
+    ]
+   ]
   },
   {
    "name": "Panzerfaust 60 HEAT",
@@ -176,8 +490,16 @@
    "length_calibres": 1.0,
    "cone_mm": 139,
    "standoff_mm": 150,
-   "build_quality": 44,
-   "windshield": true
+   "build_quality": 25.4,
+   "windshield": true,
+   "fitted_to": "149 mm Panzerfaust 60 (HEAT)",
+   "published": [
+    [
+     0,
+     200.0,
+     0
+    ]
+   ]
   },
   {
    "name": "100 mm APC (T-55)",
@@ -186,7 +508,21 @@
    "calibre_mm": 100,
    "velocity": 895,
    "length_calibres": 3.07,
-   "windshield": true
+   "windshield": false,
+   "fitted_to": "100 mm BR-412 (APHE)",
+   "published": [
+    [
+     500,
+     160.0,
+     0
+    ],
+    [
+     1000,
+     150.0,
+     0
+    ]
+   ],
+   "offset": 0.162
   },
   {
    "name": "105 mm HEAT",
@@ -197,8 +533,16 @@
    "length_calibres": 4,
    "cone_mm": 88,
    "standoff_mm": 180,
-   "build_quality": 85,
-   "windshield": true
+   "build_quality": 75.6,
+   "windshield": true,
+   "fitted_to": "105 mm M456 HEAT-T",
+   "published": [
+    [
+     0,
+     175,
+     60
+    ]
+   ]
   },
   {
    "name": "RPG-7 HEAT",
@@ -209,8 +553,16 @@
    "length_calibres": 3,
    "cone_mm": 85,
    "standoff_mm": 180,
-   "build_quality": 98,
-   "windshield": true
+   "build_quality": 95.1,
+   "windshield": true,
+   "fitted_to": "93 mm PG-7VL (HEAT)",
+   "published": [
+    [
+     0,
+     400.0,
+     0
+    ]
+   ]
   },
   {
    "name": "115 mm steel rod (T-62)",
@@ -221,7 +573,8 @@
    "rod_length_mm": 430,
    "rod_diameter_mm": 42,
    "rod_material": "steel",
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "105 mm tungsten rod",
@@ -232,7 +585,8 @@
    "rod_length_mm": 400,
    "rod_diameter_mm": 26,
    "rod_material": "tungsten",
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "125 mm tungsten rod",
@@ -243,7 +597,8 @@
    "rod_length_mm": 450,
    "rod_diameter_mm": 30,
    "rod_material": "tungsten",
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "120 mm tungsten rod",
@@ -254,7 +609,8 @@
    "rod_length_mm": 640,
    "rod_diameter_mm": 24,
    "rod_material": "tungsten",
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "120 mm uranium rod",
@@ -265,7 +621,8 @@
    "rod_length_mm": 760,
    "rod_diameter_mm": 22,
    "rod_material": "du",
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "120 mm long gun rod",
@@ -276,7 +633,8 @@
    "rod_length_mm": 720,
    "rod_diameter_mm": 22,
    "rod_material": "tungsten",
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   },
   {
    "name": "Heavy guided missile",
@@ -288,7 +646,8 @@
    "cone_mm": 145,
    "standoff_mm": 700,
    "build_quality": 95,
-   "windshield": true
+   "windshield": true,
+   "fitted_to": null
   }
  ],
  "tanks": [

@@ -126,6 +126,9 @@ static func design_ammo(design):
 	var burst = make_burst(design)
 	if burst != null:
 		ammo["burst"] = burst
+	# reactive armour looks at these two: the size of the gun, and if there is a small charge in front of the main one
+	ammo["gun_mm"] = design["calibre_mm"]
+	ammo["tandem"] = design.get("tandem", false)
 	return ammo
 
 static func shell_ammo(design):

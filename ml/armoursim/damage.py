@@ -3,7 +3,7 @@ import copy
 import math
 
 from .aftermath import debris
-from .blast import blast_depth, blast_wound, break_reach, shell_pieces, squash_depth
+from .blast import blast_depth, blast_wound, break_reach, room_volume, shell_pieces, squash_depth
 from .flight import impact_at
 from .heat import heat_penetration
 from .simulator import make_ammo, make_layer, make_plate, make_rod, make_special, simulate
@@ -35,6 +35,11 @@ fuse_distance = [300.0, 1500.0]
 fuse_needs = 0.2
 # share of an explosion on the outside that gets in through the hole, a guess
 blast_inside = 0.3
+# a used block of reactive armour leaves the armour bare this far (mm) around the hit
+# note: a guess, about the size of one block
+block_reach = 200.0
+# bullets and shells up to this calibre (mm) don't set reactive armour off
+small_shell = 30.0
 
 # --- fragments ---
 
@@ -82,14 +87,68 @@ def plate_layer(plate, d, bhn):
     layer["angle"] = math.degrees(math.acos(min(1.0, abs(dot(plate["normal"], d)))))
     return layer
 
+# --- reactive armour ---
+
+# a plate with reactive armour has "era": {"ke", "ce"}, what it is worth when the block is gone
+def bare_plate(plate):
+    return {**plate, **plate["era"]} if "era" in plate else plate
+
+# was the block at this place used by an older shot
+def is_block_used(blocks, number, place):
+    for block in blocks:
+        away = add(place, block["place"], -1)
+        if block["plate"] == number and math.sqrt(dot(away, away)) < block_reach:
+            return True
+    return False
+
+# the plate like this shell meets it, and what the reactive armour did:
+# "worked", "blown" (by HE), "tandem", "used" (by an older shot), "small" (shell too small) or None if there isn't any
+def facing_plate(ammo, plate, number, place, d, blocks, first_charge=True):
+    # the blocks are only on the outside
+    if "era" not in plate or dot(plate["normal"], d) >= 0:
+        return bare_plate(plate), None
+    if is_block_used(blocks, number, place):
+        return bare_plate(plate), "used"
+    kind = ammo["penetrator"]["type"]
+    if kind in ["HE", "HESH"]:
+        return bare_plate(plate), "blown"
+    if kind != "heat" and ammo.get("gun_mm", ammo["calibre_mm"]) <= small_shell:
+        return bare_plate(plate), "small"
+    # the small charge of a tandem shell sets the block off, then the big one meets the bare armour
+    if ammo.get("tandem", False) and first_charge:
+        return bare_plate(plate), "tandem"
+    return plate, "worked"
+
+# all plates on the way like the shell meets them, also worn by older shots. Parts are None
+def meet_plates(ammo, tank, outside, lefts, o, d, blocks):
+    faces = []
+    states = []
+    for (t1, t2, kind, number), left in zip(outside, lefts):
+        if kind != "plate":
+            faces.append(None)
+            states.append(None)
+            continue
+        plate, state = facing_plate(ammo, tank["plates"][number], number, add(o, d, t1), d, blocks, "tandem" not in states)
+        faces.append(worn_plate(plate, left))
+        states.append(state)
+    return faces, states
+
+# the shell got to this plate, so its block is gone now
+def use_block(result, f, state, o, d):
+    if state is not None:
+        result["block"] = state
+    if state in ["worked", "blown", "tandem"]:
+        result["blocks"].append({"plate": f[3], "place": add(o, d, f[0])})
+
 # the same plate as layers for simulate(), more than one if we know what it is made of
 def plate_layers(plate, d, bhn):
     whole = plate_layer(plate, d, bhn)
     if not plate["layers"]:
         return [whole]
     layers = []
-    for material, mm in plate["layers"]:
-        layer = make_plate(mm, bhn) if material == "armour_steel" else make_layer(material, mm)
+    for material, mm, *hardness in plate["layers"]:
+        # the steel in there can be harder than the rest of the tank: [material, mm, bhn]
+        layer = make_plate(mm, hardness[0] if hardness else bhn) if material == "armour_steel" else make_layer(material, mm)
         layer["angle"] = whole["angle"]
         layers.append(layer)
     # from the inside it is the other way around
@@ -145,7 +204,7 @@ def carry_through(carry, layer, distance, rng):
 
 # what stays broken after a shot. Give it to the next shoot_tank() to fire at the same tank again
 def tank_state(result):
-    return copy.deepcopy({key: result[key] for key in ["parts", "hurt", "crew", "exploded", "ammo_burned", "fire", "can_move", "can_fire", "holes", "used"]})
+    return copy.deepcopy({key: result[key] for key in ["parts", "hurt", "crew", "exploded", "ammo_burned", "fire", "can_move", "can_fire", "holes", "used", "blocks"]})
 
 def new_result(tank, before=None):
     result = {
@@ -158,6 +217,8 @@ def new_result(tank, before=None):
         "can_move": True, "can_fire": True, "path": [], "fragments": [], "warnings": [],
         "holes": [],          # {"plate": number, "place", "way", "radius", "share": how deep, 1 is all the way}
         "used": [],           # fire extinguishers that are empty
+        "blocks": [],         # reactive armour that is gone: {"plate": number, "place"}
+        "block": None,        # what the reactive armour did in this shot, see facing_plate()
         "old_hole": False,    # went in where the armour was already open
         "burst": None,        # where the explosive went off: {"place", "tnt_kg", "inside"}
         "spalled": False,     # nothing went through, but pieces broke off the back
@@ -193,7 +254,7 @@ def armour_left(holes, number, place, d, radius):
 def worn_plate(plate, left):
     if left > 0.999:
         return plate
-    worn = {**plate, "mm": max(1.0, plate["mm"] * left), "layers": [[row[0], max(0.5, row[1] * left)] for row in plate["layers"]]}
+    worn = {**plate, "mm": max(1.0, plate["mm"] * left), "layers": [[row[0], max(0.5, row[1] * left), *row[2:]] for row in plate["layers"]]}
     if plate["composite"]:
         worn["ke"] = max(1.0, plate["ke"] * left)
         worn["ce"] = max(1.0, plate["ce"] * left)
@@ -246,7 +307,7 @@ def fly_fragment(tank, fragment, o, axis, sideways, up, result, rng):
 def press_crew(tank, place, tnt_kg, result):
     for i, person in enumerate(tank["crew"]):
         away = add(person["center"], place, -1)
-        result["pressed"][i] = blast_wound(tnt_kg, math.sqrt(dot(away, away)))
+        result["pressed"][i] = blast_wound(tnt_kg, math.sqrt(dot(away, away)), tank.get("volume_m3", room_volume))
         result["crew"][i] = max(result["crew"][i], result["pressed"][i])
 
 # closest place of the box around a part
@@ -296,6 +357,7 @@ def fly_fragments(tank, fragments, start, d, result, rng):
 
 # HE and HESH shells explode on the first thing they hit
 def shoot_explosive(ammo, tank, o, d, range_m, outside, main, lefts, result, rng, before):
+    faces, states = meet_plates(ammo, tank, outside, lefts, o, d, result["blocks"])
     p = ammo["penetrator"]
     calibre = p["diameter_mm"]
     tnt = ammo["burst"]["tnt_kg"]
@@ -311,8 +373,8 @@ def shoot_explosive(ammo, tank, o, d, range_m, outside, main, lefts, result, rng
     blast_outside(tank, place, tnt, result)
     # how much steel is in the way of the explosion, it doesn't care about the angle
     worth = []
-    for (t1, t2, kind, number), left in zip(outside, lefts):
-        layer = plate_layer(worn_plate(tank["plates"][number], left), d, bhn) if kind == "plate" else part_layer(tank["parts"][number], t2 - t1)
+    for (t1, t2, kind, number), face in zip(outside, faces):
+        layer = plate_layer(face, d, bhn) if kind == "plate" else part_layer(tank["parts"][number], t2 - t1)
         worth.append(layer["thickness_mm"])
         if kind == "plate":
             result["worth_mm"] += layer["thickness_mm"]
@@ -330,6 +392,7 @@ def shoot_explosive(ammo, tank, o, d, range_m, outside, main, lefts, result, rng
         last = t2
         share = min(1.0, depth / worth[i])
         if kind == "plate":
+            use_block(result, outside[i], states[i], o, d)
             # an old dent gets deeper
             result["holes"].append({"plate": number, "place": add(o, d, t1), "way": d, "radius": calibre * (0.6 if share >= 1 else 0.4),
                                     "share": 1 - lefts[i] * (1 - (1.0 if share >= 1 else 0.5 * share))})
@@ -392,18 +455,18 @@ def shoot_tank(ammo, tank, o, d, range_m=0.0, rng=None, before=None):
     bhn = tank.get("bhn", 260.0)
     layers = []
     ends = []  # how many layers there are up to every thing outside
-    lefts = []  # how much of every plate is left there
+    # how much of every plate is left there
+    lefts = [armour_left(holes, f[3], add(o, d, f[0]), d, radius) if f[2] == "plate" else 1.0 for f in outside]
+    faces, states = meet_plates(ammo, tank, outside, lefts, o, d, result["blocks"])
     for i, (t1, t2, kind, number) in enumerate(outside):
-        left = armour_left(holes, number, add(o, d, t1), d, radius) if kind == "plate" else 1.0
-        lefts.append(left)
-        new = plate_layers(worn_plate(tank["plates"][number], left), d, bhn) if kind == "plate" else [part_layer(tank["parts"][number], t2 - t1)]
+        new = plate_layers(faces[i], d, bhn) if kind == "plate" else [part_layer(tank["parts"][number], t2 - t1)]
         layer = new[-1]
         if i + 1 < len(outside):
             layer["gap_behind_mm"] = max(0.0, outside[i + 1][0] - t2) * math.cos(math.radians(layer["angle"]))
         layers += new
         ends.append(len(layers))
         if kind == "plate":
-            result["worth_mm"] += plate_worth(plate_layer(worn_plate(tank["plates"][number], left), d, bhn), p["type"])
+            result["worth_mm"] += plate_worth(plate_layer(faces[i], d, bhn), p["type"])
     shot = simulate(ammo, layers, range_m, rng=rng)
     result["shot"] = shot
     result["impact_velocity"] = shot["impact_velocity"]
@@ -411,7 +474,9 @@ def shoot_tank(ammo, tank, o, d, range_m=0.0, rng=None, before=None):
     result["ricochet"] = shot["ricochet"]
     # what was broken on the outside
     reached = min(sum(1 for n in ends if n <= shot["layers_perforated"]), len(outside) - 1)
-    for t1, t2, kind, number in outside[:reached + 1]:
+    for i, (t1, t2, kind, number) in enumerate(outside[:reached + 1]):
+        if kind == "plate":
+            use_block(result, outside[i], states[i], o, d)
         if kind == "part":
             result["parts"][number] = 1.0
             set_fire(tank, tank["parts"][number], "shell", result, rng)
@@ -426,7 +491,7 @@ def shoot_tank(ammo, tank, o, d, range_m=0.0, rng=None, before=None):
         result["path"] = [[add(o, d, outside[0][0] - 1500), add(o, d, outside[reached][0] + (3000 if shot["perforated"] else 0))]]
         judge(tank, result, rng, before)
         return result
-    plate = worn_plate(tank["plates"][main[3]], lefts[-1])
+    plate = faces[-1]
     result["old_hole"] = lefts[-1] < 0.3
     result["plate"] = plate["name"]
     result["angle"] = layers[-1]["angle"]
@@ -480,7 +545,7 @@ def shoot_tank(ammo, tank, o, d, range_m=0.0, rng=None, before=None):
                 set_fire(tank, part, source, result, rng)
                 more = [part_layer(part, t2 - t1)]
             else:
-                more = plate_layers(worn_plate(tank["plates"][i], armour_left(holes, i, add(o, d, t1), d, radius)), d, bhn)
+                more = plate_layers(worn_plate(bare_plate(tank["plates"][i]), armour_left(holes, i, add(o, d, t1), d, radius)), d, bhn)
             if not all(carry_through(carry, layer, t1 - outside[0][0], rng) for layer in more):
                 end = t1
                 burst_speed = 0.0

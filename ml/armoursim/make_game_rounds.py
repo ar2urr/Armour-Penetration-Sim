@@ -26,17 +26,16 @@ from_notes = {
 # muzzle velocity (m/s) that the file doesn't have
 # note: usual values for these rounds, not from the file
 typical_velocity = {
-    "de_88_kwk36_sprgr": 820, "de_88_kwk43_sprgr43": 750, "de_50_pak38_ap": 835, "de_50_pak38_apc": 823, "de_50_pak38_apcr": 1180,
-    "us_90_m3_m71": 823, "su_45_53k_aphe": 760, "su_45_53k_apbc_he": 760, "su_45_53k_apcr": 1070, "su_100_t12_kastet": 400,
-    "su_125_2a46_3bm9": 1800, "su_125_2a46_3bm15": 1780, "su_125_2a46_3bm22": 1760, "su_125_2a46_3bm26": 1720,
-    "su_125_2a46_3bm32": 1700, "su_125_2a46_3bm42": 1700, "su_125_2a46_3bm46": 1700, "su_125_2a46_3bk12": 905,
-    "su_125_2a46_3bk18": 905, "su_125_2a46_3bk29": 905, "su_125_2a46_3bk31": 905, "su_125_2a46_3of26": 850,
-    "su_125_2a46_9m119": 400, "jp_47_type1_he": 830, "cz_47_kpuv_ap": 775, "su_rpg7_pg7vl": 250, "su_rpg7_pg7vr": 200,
-    "ru_rpg7_og7v": 150, "us_m72a2": 145, "us_m72a6": 145, "se_cg_heat551": 255, "us_106_m344a1": 503, "us_106_m346a1": 498,
-    "se_106_3a": 570, "us_tow_bgm71d": 330, "us_javelin": 150, "uk_piat": 76, "ch_20_hs404_apt": 830,
+    "de_88_kwk36_sprgr": 820, "de_88_kwk43_sprgr43": 750, "de_50_pak38_ap": 835, "de_50_pak38_apc": 823,
+    "de_50_pak38_apcr": 1180, "su_45_53k_aphe": 760, "su_45_53k_apbc_he": 760, "su_45_53k_apcr": 1070,
+    "su_100_t12_kastet": 400, "su_125_2a46_9m119": 400, "jp_47_type1_he": 830, "cz_47_kpuv_ap": 775,
+    "su_rpg7_pg7vl": 250, "su_rpg7_pg7vr": 200, "ru_rpg7_og7v": 150, "us_106_m346a1": 498, "se_106_3a": 570,
+    "us_tow_bgm71d": 330, "us_javelin": 150, "ch_20_hs404_apt": 830,
 }
-# width (mm) of the warheads that the file doesn't have
-typical_calibre = {"de_pf_klein30": 100, "de_pf_30": 149, "de_pf_60": 149, "de_pf_100": 149, "de_pf_150": 105, "uk_piat": 83}
+# core weight (kg), calculated from the size of the core with the shape of the 88 and 50 mm ones
+typical_core = {"de_37_pak36_pzgr40": 0.151, "de_762_pak36r_pzgr40": 0.957}
+# weight (kg) of the warhead, the same one as on the Panzerfaust 30
+typical_mass = {"de_pf_60": 2.9, "de_pf_100": 2.9}
 # length and width (mm), and what the rod is made of when the notes don't say it
 known_rods = {"us_120_m829": [627, 27]}
 steel_rods = ["su_125_2a46_3bm9"]
@@ -69,6 +68,10 @@ def game_type(row):
         return "HVAP"
     # a cap is only on APC and APCBC, the others are one piece of steel
     return "APC" if kind.startswith("APC") else "AP"
+
+# only plain AP shells have a blunt nose without a windshield
+def has_windshield(row):
+    return row["type"] not in ["AP", "APHE"]
 
 # [metres, mm of plate, angle] for every published value
 def published(row):
@@ -127,14 +130,11 @@ def make_round(row, offsets):
     name = row["ammo_id"]
     estimated = []
     calibre = number(row["calibre_mm"])
-    if calibre is None:
-        calibre = typical_calibre[name]
-        estimated.append("calibre")
     velocity = number(row["muzzle_velocity_m_s"])
     if velocity is None:
         velocity = typical_velocity[name]
         estimated.append("speed")
-    design = {"type": kind, "calibre_mm": calibre, "velocity": velocity, "windshield": row["type"] not in ["AP", "APHE"] or kind != "AP"}
+    design = {"type": kind, "calibre_mm": calibre, "velocity": velocity, "windshield": has_windshield(row)}
     mass = number(row["projectile_mass_kg"])
     if "complete weapon" in row["mass_basis"]:
         mass = None
@@ -145,14 +145,19 @@ def make_round(row, offsets):
             mass = {"HVAP": 8500, "heat": 9000, "HE": 13000, "HESH": 9800}.get(kind, 15500) * (calibre / 1000) ** 3
             if row["type"].startswith("APDS"):
                 mass = 5500 * (calibre / 1000) ** 3
+            mass = typical_mass.get(name, mass)
+            if "complete weapon" in row["mass_basis"]:
+                # it can't be heavier than the weapon it is fired from
+                mass = min(mass, number(row["projectile_mass_kg"]))
             estimated.append("weight")
         design["mass_kg"] = round(mass, 3)
     if kind == "rod":
         rod_design(row, design, values, estimated)
     elif kind == "heat":
+        design["tandem"] = "tandem" in row["type"].lower() or "triple charge" in (row["type"] + row["notes"]).lower()
         design.update({"length_calibres": 3.0, "cone_mm": round(0.85 * calibre, 1), "standoff_mm": round(1.7 * calibre), "build_quality": 45})
         if values:
-            design["build_quality"] = round(solve(lambda x: -difference({**design, "build_quality": x}, values), 10, 300), 1)
+            fit_shell(design, values)
         else:
             estimated.append("penetration")
     elif kind in ["AP", "APC", "HVAP"]:
@@ -160,7 +165,7 @@ def make_round(row, offsets):
             sabot = row["type"].startswith("APDS")
             core = number(row["penetrator_mass_kg"])
             if core is None or sabot:
-                core = mass * (0.75 if sabot else 0.5)
+                core = typical_core.get(name, mass * (0.75 if sabot else 0.5))
                 estimated.append("core weight")
             design["core_length_calibres"] = 3.25
             design["core_diameter_mm"] = round((core / core_density / shell_volume(1000, 3.25)) ** (1 / 3) * 1000, 1)
@@ -168,7 +173,7 @@ def make_round(row, offsets):
                 design["flight_mm"] = round(1.3 * design["core_diameter_mm"], 1)
         group = kind if kind == "HVAP" else row["country"] + kind
         if values:
-            design["offset"] = round(solve(lambda x: difference({**design, "offset": x}, values), -1.5, 1.5), 3)
+            fit_shell(design, values)
             offsets.setdefault(group, []).append(design["offset"])
         elif offsets.get(group):
             design["offset"] = round(statistics.median(offsets[group]), 3)
@@ -205,9 +210,37 @@ def make_name(row):
     kind = row["type"].split(" (")[0]
     return name if kind.split("-")[0].split()[0] in name else f"{name} ({kind})"
 
-def read_rounds():
+def read_table():
     with open(game_data / "rounds.csv", encoding="utf-8-sig") as f:
-        rows = list(csv.DictReader(f))
+        return list(csv.DictReader(f))
+
+# the simple shells from tanks.json, "like" is the real round they should get through as much as
+# note: the ones without "like" have no published values, so they use the formula alone
+def simple_shells(shells):
+    rows = {row["ammo_id"]: row for row in read_table()}
+    made = []
+    for shell in shells:
+        design = {key: value for key, value in shell.items() if key != "like"}
+        design["fitted_to"] = None
+        if "like" in shell:
+            row = rows[shell["like"]]
+            design["fitted_to"] = make_name(row)
+            design["published"] = published(row)
+            # the drag has to be the same too, or it is only right at one distance
+            design["windshield"] = has_windshield(row)
+            fit_shell(design, design["published"])
+        made.append(design)
+    return made
+
+# change the one free value of a shell until it gets through as much as published
+def fit_shell(design, values):
+    if design["type"] == "heat":
+        design["build_quality"] = round(solve(lambda x: -difference({**design, "build_quality": x}, values), 10, 300), 1)
+    else:
+        design["offset"] = round(solve(lambda x: difference({**design, "offset": x}, values), -1.5, 1.5), 3)
+
+def read_rounds():
+    rows = read_table()
     offsets = {}
     made = {}
     # first the ones with a published penetration, the others use what was learned from them

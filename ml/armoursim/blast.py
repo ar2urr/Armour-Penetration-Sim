@@ -4,8 +4,8 @@ import math
 # mm between an explosion and things on the outside that it breaks, for 1 kg of TNT
 # note: guesses, 1 kg next to a track breaks it
 break_reach = {"track": 600.0, "wheel": 500.0, "gun": 300.0, "fuel": 700.0, "electronics": 1200.0}
-# free space inside of a tank (m^3)
-# note: the same guess for every tank
+# free space (m^3) for a target without a "volume_m3", like the test stands
+# note: a guess, the tanks have their own value from free_volume() in tanks.py
 room_volume = 8.0
 # pressure (kPa) that wounds, wounds badly and kills or knocks out
 # a short shock wave needs much more than pressure that stays in the closed tank
@@ -28,13 +28,13 @@ def shock_pressure(tnt_kg, distance_mm):
     return 84 / z + 270 / z**2 + 700 / z**3
 
 # pressure (kPa) of the hot gas that can't get out of a closed room
-def room_pressure(tnt_kg):
-    return 2250 * (tnt_kg / room_volume) ** 0.72
+def room_pressure(tnt_kg, volume_m3=room_volume):
+    return 2250 * (tnt_kg / volume_m3) ** 0.72
 
 # 0 fine, 1 wounded, 2 badly wounded, 3 out of action
-def blast_wound(tnt_kg, distance_mm):
+def blast_wound(tnt_kg, distance_mm, volume_m3=room_volume):
     shock = shock_pressure(tnt_kg, distance_mm)
-    room = room_pressure(tnt_kg)
+    room = room_pressure(tnt_kg, volume_m3)
     return max(sum(1 for limit in shock_limits if shock >= limit), sum(1 for limit in room_limits if room >= limit))
 
 # speed (m/s) of the pieces of a shell (Gurney equation for a tube)

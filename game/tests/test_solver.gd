@@ -163,6 +163,8 @@ func read_state(saved):
 	state["breaks"] = []
 	state["crew"] = state["crew"].map(func(number): return int(number))
 	state["used"] = state["used"].map(func(number): return int(number))
+	for block in state["blocks"]:
+		block["place"] = vector(block["place"])
 	for hole in state["holes"]:
 		hole["place"] = vector(hole["place"])
 		hole["way"] = vector(hole["way"])
@@ -180,12 +182,13 @@ func check_tanks(answers):
 		check(text + " verdict", Damage.verdict(tank, result), a["verdict"])
 		check(text + " random numbers used", rng.used, float(a["numbers"].size()))
 		for key in ["missed", "perforated", "ricochet", "shattered", "spalled", "pressed", "plate", "exploded", "ammo_burned", "fire", "fire_out",
-				"can_move", "can_fire", "parts", "crew"]:
+				"can_move", "can_fire", "parts", "crew", "block"]:
 			check(text + " " + key, result[key], expected[key])
 		for key in ["worth_mm", "angle", "impact_velocity"]:
 			checks += 1
 			if abs(result[key] - expected[key]) > 0.01 * max(1.0, expected[key]):
 				fail("%s %s: got %s, python has %s" % [text, key, result[key], expected[key]])
+		check(text + " used reactive armour", result["blocks"].map(func(block): return block["plate"]), expected["blocks"].map(func(block): return int(block["plate"])))
 		check(text + " number of holes", result["holes"].size(), expected["holes"].size())
 		for j in range(min(result["holes"].size(), expected["holes"].size())):
 			check(text + " hole in plate", result["holes"][j]["plate"], expected["holes"][j]["plate"])

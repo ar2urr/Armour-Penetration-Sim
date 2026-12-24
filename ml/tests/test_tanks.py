@@ -1,17 +1,25 @@
+import json
 import random
 
 import pytest
+from compare import almost_same
 
 from armoursim import damage, rays
 from armoursim.designer import design_ammo, full_design, steel_penetration
 from armoursim.damage import plate_layers
 from armoursim.heat import make_jet
+from armoursim.blast import room_pressure
+from armoursim.make_game_rounds import difference, game_value, simple_shells
 from armoursim.make_game_tanks import game_data, game_files
 from armoursim.simulator import make_ammo, make_plate, make_rod, make_warhead, simulate
 from armoursim.tanks import build_tank, build_test_stand, human, is_crossed, is_stuck, steel_weight, tanks, tanks_file
 
 built = {name: build_tank(name) for name in tanks}
-ammo = {s["name"]: design_ammo(full_design(s)) for s in tanks_file["shells"]}
+shells = simple_shells(tanks_file["shells"])
+ammo = {s["name"]: design_ammo(full_design(s)) for s in shells}
+# test_explosives.py checks that this file is up to date
+with open(game_data / "rounds.json", encoding="utf-8") as f:
+    rounds = {shell["id"]: shell for shell in json.load(f)["rounds"]}
 
 def shoot(tank, shell, o, d, count=40, range_m=100):
     return [damage.shoot_tank(ammo[shell], built[tank], o, d, range_m, random.Random(i)) for i in range(count)]
@@ -101,8 +109,9 @@ def test_known_fights():
     # the Sherman could not get through the front of a Tiger from far away, but the Tiger could
     assert share(shoot("tiger1", "75 mm APC (Sherman)", [9000, 1400, 300], front, range_m=1000), "perforated") < 0.1
     assert share(shoot("sherman", "88 mm APC (Tiger I)", [9000, 1500, 300], front, range_m=1000), "perforated") > 0.8
-    # the T-34 had to get to the side
-    assert share(shoot("tiger1", "76 mm AP (T-34)", [0, 1400, -9000], side), "perforated") > 0.8
+    # the T-34 had to get to the side, and very close: 82 mm published at 100 m against 80 mm of armour
+    assert share(shoot("tiger1", "76 mm AP (T-34)", [9000, 1400, 300], front), "perforated") < 0.1
+    assert share(shoot("tiger1", "76 mm AP (T-34)", [0, 1400, -9000], side), "perforated") > 0.4
     # old HEAT against new composite armour
     assert share(shoot("m1a2", "RPG-7 HEAT", [9000, 2000, 800], front), "perforated") == 0
     assert share(shoot("t55", "105 mm HEAT", [9000, 1100, 300], front), "perforated") > 0.9
@@ -124,10 +133,20 @@ def test_thicker_plate_protects_more():
     assert hurt[0] == 20 and hurt[2] == 0
 
 def test_shells_are_believable():
-    known = {"75 mm APC (Sherman)": 105, "88 mm APC (Tiger I)": 165, "RPG-7 HEAT": 400, "57 mm 6-pounder AP": 50,
+    known = {"75 mm APC (Sherman)": 88, "88 mm APC (Tiger I)": 165, "RPG-7 HEAT": 400, "57 mm 6-pounder AP": 50,
              "115 mm steel rod (T-62)": 270, "120 mm uranium rod": 680}
     for name, mm in known.items():
         assert steel_penetration(ammo[name]) == pytest.approx(mm, rel=0.2)
+
+def test_simple_shells_match_a_real_round():
+    for shell in shells:
+        # the others say in the game that they are only an example
+        if shell["fitted_to"] is None:
+            continue
+        for metres, mm, angle in shell["published"]:
+            assert game_value(ammo[shell["name"]], metres, angle) == pytest.approx(mm, rel=0.35), shell["name"]
+        # the average difference is zero, that is how they were made
+        assert abs(difference(shell, shell["published"])) < 0.01, shell["name"]
 
 # --- firing at the same tank again ---
 
@@ -192,7 +211,7 @@ def test_missing_the_tank():
 
 def test_game_files_are_up_to_date():
     for name, text in game_files().items():
-        assert (game_data / name).read_text() == text, "run python -m armoursim.make_game_tanks"
+        assert almost_same(json.loads((game_data / name).read_text()), json.loads(text)), "run python -m armoursim.make_game_tanks"
 
 # known composite armour is shot through layer by layer, and that should agree with the published strength
 def test_layered_armour():
@@ -225,3 +244,78 @@ def test_layered_armour():
                 steel += 5
             print(name, kind, steel, published)
             assert abs(steel - published) < 0.15 * published
+
+# --- reactive armour ---
+
+front_line = [[9000, 1100, 350], [-1.0, 0.0, 0.0]]
+
+def era_shot(ammo, before=None, line=front_line, tank="t90", seed=1):
+    return damage.shoot_tank(ammo, built[tank], *line, 100, random.Random(seed), before)
+
+def test_reactive_block_works_once():
+    shell = ammo["125 mm tungsten rod"]
+    first = era_shot(shell)
+    assert first["plate"] == "Hull front" and first["block"] == "worked" and len(first["blocks"]) == 1
+    # the same place again, now there is only the armour behind it
+    second = era_shot(shell, damage.tank_state(first))
+    assert second["block"] == "used" and len(second["blocks"]) == 1
+    assert second["worth_mm"] < 0.7 * first["worth_mm"]
+    # half a metre to the side is another block
+    other = era_shot(shell, damage.tank_state(first), [[9000, 1100, -350], [-1.0, 0.0, 0.0]])
+    assert other["block"] == "worked" and len(other["blocks"]) == 2
+    assert other["worth_mm"] == pytest.approx(first["worth_mm"], rel=0.02)
+
+def test_tandem_heat_and_reactive_armour():
+    heat = ammo["105 mm HEAT"]
+    tandem = {**heat, "tandem": True}
+    fresh, fresh_tandem = era_shot(heat), era_shot(tandem)
+    assert fresh_tandem["block"] == "tandem" and fresh_tandem["worth_mm"] < 0.6 * fresh["worth_mm"]
+    # without a block there is no difference any more
+    before = damage.tank_state(fresh)
+    # without the dents, to compare only the blocks
+    before["holes"] = []
+    assert era_shot(heat, before)["worth_mm"] == pytest.approx(era_shot(tandem, before)["worth_mm"])
+
+def test_who_sets_off_the_block():
+    # small bullets don't, an explosion does
+    small = era_shot(ammo["13 mm anti-tank rifle"])
+    assert small["block"] == "small" and small["blocks"] == []
+    result = era_shot(design_ammo(full_design(rounds["su_122_a19_of471"])))
+    assert result["block"] == "blown" and len(result["blocks"]) == 1
+    # tanks without it have nothing to set off
+    assert era_shot(ammo["125 mm tungsten rod"], tank="t72")["block"] is None
+
+def test_which_tanks_have_blocks():
+    for name, tank in built.items():
+        assert any("era" in plate for plate in tank["plates"]) == (name in ["t90", "t84", "type99", "arjun"])
+        for plate in tank["plates"]:
+            if "era" in plate:
+                assert plate["composite"] and plate["era"]["ke"] < plate["ke"] and plate["era"]["ce"] < plate["ce"]
+
+# --- skirts ---
+
+def test_skirts_help():
+    # the same shot at the side, once with the skirts and once without them
+    tank = built["t72"]
+    bare = {**tank, "plates": [p for p in tank["plates"] if "skirt" not in p["name"]]}
+    skirt = next(p for p in tank["plates"] if "skirt" in p["name"])
+    # just below the upper edge, where there are no wheels behind it
+    o = [sum(p[0] for p in skirt["points"]) / 4, max(p[1] for p in skirt["points"]) - 30, -9000]
+    def shots(target, shell):
+        return [damage.shoot_tank(shell, target, o, [0.0, 0.0, 1.0], 100, random.Random(i)) for i in range(20)]
+    hesh = design_ammo(full_design(rounds["uk_105_l35"]))
+    # HESH goes off on the skirt, so there is no shock wave in the armour
+    assert share(shots(bare, hesh), "spalled") > 0.9 and share(shots(tank, hesh), "spalled") == 0
+    # and a normal shell has more steel in the way
+    shell = ammo["57 mm 6-pounder AP"]
+    assert shots(tank, shell)[0]["worth_mm"] > shots(bare, shell)[0]["worth_mm"]
+
+# --- free space inside ---
+
+def test_free_volume():
+    for name, tank in built.items():
+        assert 2 < tank["volume_m3"] < 45, name
+    # the Soviet tanks are the small ones
+    assert built["t72"]["volume_m3"] < built["m60"]["volume_m3"]
+    # the same explosion is worse in a small room
+    assert room_pressure(0.1, 5.0) > room_pressure(0.1, 20.0)

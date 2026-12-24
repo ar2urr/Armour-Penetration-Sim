@@ -127,6 +127,9 @@ def design_ammo(design):
     burst = make_burst(design)
     if burst:
         ammo["burst"] = burst
+    # reactive armour looks at these two: the size of the gun, and if there is a small charge in front of the main one
+    ammo["gun_mm"] = design["calibre_mm"]
+    ammo["tandem"] = design.get("tandem", False)
     return ammo
 
 def shell_ammo(design):

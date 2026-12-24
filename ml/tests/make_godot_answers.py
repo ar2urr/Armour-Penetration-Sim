@@ -14,8 +14,10 @@ from armoursim.full_calibre import ricochet_probability
 from armoursim.heat import BRL_PRECISION, heat_penetration
 from armoursim.long_rod import min_velocity, perforation_limit, working_length
 from armoursim.rod_erosion import erode
-from armoursim.make_game_rounds import read_rounds
+from armoursim.make_game_rounds import read_rounds, simple_shells
 from armoursim.tanks import build_tank, tanks_file
+
+simple = simple_shells(tanks_file["shells"])
 
 answers_path = Path(__file__).resolve().parents[2] / "game/tests/python_answers.json"
 
@@ -148,10 +150,10 @@ def tank_answers():
     rng = random.Random(8)
     names = ["mark_iv", "renault_ft", "a7v", "stug3", "tiger1", "t34", "m3_lee", "t55", "strv103", "t72", "m1a2", "merkava4", "t14"]
     built = {name: build_tank(name) for name in names}
-    shots = [[names[i % len(names)], design, False] for i, design in enumerate(tanks_file["shells"] * 2)]
+    shots = [[names[i % len(names)], design, False] for i, design in enumerate(simple * 2)]
     # and at armour made of layers, from the front
     built.update({name: build_tank(name) for name in ["t64", "t80"]})
-    modern = [design for design in tanks_file["shells"] if design["type"] in ["rod", "heat"] or design["calibre_mm"] > 85]
+    modern = [design for design in simple if design["type"] in ["rod", "heat"] or design["calibre_mm"] > 85]
     shots += [[name, design, True] for name in ["t64", "t72", "t80"] for design in modern]
     for i, (name, design, front) in enumerate(shots):
         tank = built[name]
@@ -209,7 +211,7 @@ def explosive_answers():
 def second_answers(built):
     answers = []
     rng = random.Random(12)
-    shells = [design for design in tanks_file["shells"] if design["calibre_mm"] > 50]
+    shells = [design for design in simple if design["calibre_mm"] > 50]
     for i in range(45):
         name = rng.choice(["tiger1", "t34", "t55", "t72", "m1a2", "t64", "stug3"])
         tank = built[name]

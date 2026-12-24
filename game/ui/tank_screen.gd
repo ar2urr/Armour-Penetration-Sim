@@ -18,6 +18,21 @@ const ERA_SHELLS = {"First World War": "77 mm field gun AP", "Between the wars":
 		"Cold War": "105 mm HEAT", "Modern": "120 mm tungsten rod", "Test stands": "75 mm APC (Sherman)"}
 const PLACES = [["Front", 0.0, PI / 2], ["Side", 0.0, 0.0], ["Rear", 0.0, -PI / 2], ["Above", -PI / 2, 0.0], ["Corner", -0.25, 0.9]]
 const SMALLEST_CHANCE_SHOTS = 15
+# what to say about reactive armour before and after the shot, see facing_plate() in damage.gd
+const BLOCK_AIM = {
+	"worked": "The reactive armour here is still unused",
+	"tandem": "Reactive armour, but the first charge of this shell sets it off",
+	"blown": "The explosion will set off the reactive armour",
+	"used": "The reactive armour here is used up",
+	"small": "Has reactive armour, but this shell is too small to set it off",
+}
+const BLOCK_NOTES = {
+	"worked": "The reactive armour went off. It works only once at this place.",
+	"tandem": "The first charge set off the reactive armour, so the main one hit the armour behind it.",
+	"blown": "The explosion set off the reactive armour.",
+	"used": "The reactive armour here was already used up.",
+	"small": "The shell was too small to set off the reactive armour.",
+}
 
 var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/tanks.json"))
 # so you can also use your own drawn shell
@@ -145,7 +160,7 @@ func make_controls(columns):
 	aim_label = add_text(list, Look.TEXT)
 	guess_label = add_text(list)
 	guess_label.mouse_filter = MOUSE_FILTER_STOP
-	guess_label.tooltip_text = "Only compares the two numbers. A steep hit can still bounce off, and every shot is a bit different"
+	guess_label.tooltip_text = "Only compares the two numbers. Every shot is a bit different, and a shell can bounce off when it hits at more than 70°. Rods and HEAT never bounce here"
 	var space = Control.new()
 	space.size_flags_vertical = SIZE_EXPAND_FILL
 	list.add_child(space)
@@ -362,14 +377,25 @@ func fill_fillers():
 		filler_menu.add_row("%s (%s)" % [fillers[id]["name"], str(snapped(fillers[id]["tnt"], 0.01))], id, fillers[id]["use"])
 	filler_menu.show_value("")
 
+# say it when a shell isn't a real one, or when something about it is a guess
+func where_from(shell):
+	if not shell.get("estimated", []).is_empty():
+		return "\nEstimated: " + ", ".join(shell["estimated"])
+	if shell.has("fitted_to"):
+		return "\nExample shell, " + ("not fitted to a real round" if shell["fitted_to"] == null else "gets through as much as the " + shell["fitted_to"])
+	return ""
+
 # what is known about a real round, for the tooltip
 func round_facts(shell):
-	var rows = ["%s, %s, %s" % [shell["group"], shell["country"], shell["kind"]]]
+	var rows = []
+	if shell.has("group"):
+		rows.append("%s, %s, %s" % [shell["group"], shell["country"], shell["kind"]])
 	if not shell["published"].is_empty():
 		rows.append("Published: " + ", ".join(shell["published"].map(func(row):
 			return "%d mm at %d m" % [row[1], row[0]] + (" (plate at %d°)" % row[2] if row[2] > 0 else ""))))
-		rows.append("Quality of these numbers: " + shell["quality"])
-	if not shell["estimated"].is_empty():
+		if shell.has("quality"):
+			rows.append("Quality of these numbers: " + shell["quality"])
+	if not shell.get("estimated", []).is_empty():
 		rows.append("Not in the data, so estimated: " + ", ".join(shell["estimated"]))
 	return "\n".join(rows)
 
@@ -447,8 +473,10 @@ func design_changed():
 		shell_label.text = texts.get(ammo["penetrator"]["type"], "Hits with %d m/s, gets through about %d mm of steel") % [hit["velocity"], Designer.steel_penetration(ammo, shot["range_m"])]
 		if ammo.has("burst"):
 			shell_label.text += filler_facts(ammo["burst"])
-		if design != null and design.has("published"):
-			shell_label.tooltip_text = round_facts(design)
+		if design != null:
+			shell_label.text += where_from(design)
+			if design.has("published"):
+				shell_label.tooltip_text = round_facts(design)
 	show_aim()
 
 func aim(new_start, new_direction):
@@ -471,13 +499,21 @@ func show_aim():
 	var found = false
 	var holes = damage["holes"] if damage != null else []
 	var radius = Damage.shell_radius(ammo) if ammo != null else 5.0
+	var blocks = damage["blocks"] if damage != null else []
+	var block = null
 	for f in Rays.trace(tank, start, direction):
 		if f[2] == "part" and tank["parts"][f[3]]["outside"]:
 			names.append(tank["parts"][f[3]]["name"].to_lower())
 		elif f[2] == "plate":
 			var plate = tank["plates"][f[3]]
-			var left = Damage.armour_left(holes, f[3], start + direction * f[0], direction.normalized(), radius)
-			var layer = Damage.plate_layer(Damage.worn_plate(plate, left), direction, tank["bhn"])
+			var place = start + direction * f[0]
+			var left = Damage.armour_left(holes, f[3], place, direction.normalized(), radius)
+			var face = plate
+			if ammo != null:
+				var met = Damage.facing_plate(ammo, plate, f[3], place, direction, blocks, block != "tandem")
+				face = met[0]
+				block = met[1] if met[1] != null else block
+			var layer = Damage.plate_layer(Damage.worn_plate(face, left), direction, tank["bhn"])
 			worth += Damage.plate_worth(layer, ammo["penetrator"]["type"] if ammo != null else "")
 			if plate["outer"]:
 				names.append(plate["name"].to_lower())
@@ -485,10 +521,12 @@ func show_aim():
 			var kind = "%d mm of composite armour" % plate["mm"] if plate["composite"] else "%d mm" % plate["mm"]
 			aim_label.text = "%s, %s, hit at %d°" % [plate["name"], kind, round(layer["angle"])]
 			if not plate["layers"].is_empty():
-				var rows = plate["layers"].map(func(row): return "%d mm %s" % [row[1], {"armour_steel": "steel", "fibreglass": "glass fibre"}.get(row[0], row[0])])
+				var rows = plate["layers"].map(func(row): return "%d mm %s" % [row[1], {"armour_steel": "steel", "glass_textolite": "glass textolite"}.get(row[0], row[0])])
 				aim_label.text += "\nMade of " + ", ".join(rows)
 			if not names.is_empty():
 				aim_label.text += "\nBehind: " + ", ".join(names)
+			if block != null:
+				aim_label.text += "\n" + BLOCK_AIM[block]
 			if left < 0.95:
 				aim_label.text += "\n" + ("There is a hole here already" if left < 0.3 else "An earlier shot made it thinner here")
 			aim_label.text += "\nAs good as %d mm of steel" % round(worth)
@@ -617,7 +655,11 @@ Multiple shots: the damage stays. Break the tracks first, or hit the same place 
 
 Drawn shell pulses drain an arcade shield. Multiple shots keeps the score. Repair resets it.
 
-The list has simple shells first, then real rounds sorted by gun. Point at the text below for the published numbers. HE explodes outside and breaks tracks and thin armour, HESH breaks pieces off the back of a solid plate, and filled AP shells explode behind the armour. You can also try another explosive in them.
+The list has simple shells first, then real rounds sorted by gun. Point at the text below for the published numbers. HE explodes outside and breaks tracks and thin armour, HESH breaks pieces off the back of a solid plate, and filled AP shells explode behind the armour. You can also try another explosive in them. The text also says which numbers are estimated.
+
+Some modern tanks have reactive armour. It works once at every place, then only the armour behind it is left. A tandem HEAT shell sets it off with a small first charge. Its strength is a published estimate, so a rod isn't bent or broken by it here.
+
+Tests give the penetration of shells and rods. How the crew, the parts, the ammo and the fuel react is a guess.
 
 Normal shows the tank from the outside, X-ray shows what is inside. Click on someone in the crew list to see them up close.
 
@@ -710,11 +752,15 @@ func show_result(result):
 		notes.append("The ammo burned out through the roof, the crew was behind the doors.")
 	if result["fire_out"]:
 		notes.append("There was a fire, but it was put out.")
+	if result["block"] != null:
+		notes.append(BLOCK_NOTES[result["block"]])
 	if result["old_hole"]:
 		notes.append("It went in where the armour was already open.")
 	for warning in result["warnings"]:
 		if not "Note: " + warning in notes:
 			notes.append("Note: " + warning)
+	if (result["perforated"] or result["spalled"]) and not tank["parts"].is_empty():
+		notes.append("Wounds, fires and broken parts are estimates, not test results.")
 	notes_label.text = "\n".join(notes)
 	notes_label.visible = not notes.is_empty()
 	show_badges(result)

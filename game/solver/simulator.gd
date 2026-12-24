@@ -88,6 +88,18 @@ static func material_warning(material, penetrator, velocity, thickness_mm):
 		return name + ": outside the tested range"
 	return null
 
+# a shell this many times wider than the plate is thick breaks it instead of bouncing off
+# note: this is War Thunder's rule, like the ricochet angles
+const OVERMATCH = 7.0
+
+# chance that a shell bounces off a plate that it is fast enough to get through
+# the firing tests go up to 70 degrees, and shells that bounced off there are already counted as stopped.
+# so this is only used for steeper hits, or every bounce would be counted twice
+static func bounce_chance(shell, plate, angle):
+	if angle <= ApLimit.model["range"]["obliquity"][1] or shell["diameter_mm"] >= OVERMATCH * plate["thickness_mm"]:
+		return 0.0
+	return Ricochet.ricochet_probability(angle)
+
 # speed the shell needs to get through a layer, without the luck
 static func shell_limit(shell, plate, angle, broken):
 	var t = plate["thickness_mm"]
@@ -156,6 +168,13 @@ static func shoot_shell(shell, layers, result, rng):
 			if result["layers_perforated"] == 0:
 				result["ricochet"] = rng.randf() < Ricochet.ricochet_probability(angle)
 			return
+		var chance = bounce_chance(shell, plate, angle) if is_steel else 0.0
+		if chance > 0 and rng.randf() < chance:
+			# fast enough, but it slides off and only leaves a scratch
+			# note: the depth is a guess, only the part of the speed that goes into the plate counts
+			result["stopped_share"] = cos(deg_to_rad(angle))
+			result["ricochet"] = true
+			return
 		# a shattered shell pushes out a disc of steel, a whole one just makes a hole
 		var plug = 0.0
 		if broken > 0:
@@ -194,14 +213,22 @@ static func shoot_rod(rod, layers, result, rng):
 			continue
 		if plate.has("angle"):
 			angle = min(plate["angle"], 75.0)
-		if v_impact < LongRod.min_velocity(rod["material"], rod["density"], plate["bhn"], rod["bhn"]):
+		# the equation only knows steel between 150 and 500 BHN, and rods that are at least 4 times longer than wide
+		var bhn = min(max(plate["bhn"], 150.0), 500.0)
+		if bhn != plate["bhn"]:
+			result["warnings"].append("%d BHN steel: outside the long-rod equation, %d used" % [round(plate["bhn"]), round(bhn)])
+		if rod["length_mm"] < 4 * rod["diameter_mm"]:
+			result["warnings"].append("rod too short for the long-rod equation: counted as stopped")
+			result["stopped_share"] = 0.0
+			return
+		if v_impact < LongRod.min_velocity(rod["material"], rod["density"], bhn, rod["bhn"]):
 			result["warnings"].append("rod too slow for the long-rod equation: counted as stopped")
 			result["stopped_share"] = 0.0
 			return
 		# how much steel like this the full rod could get through
 		var max_depth = luck / plate["quality"] * LongRod.perforation_limit(
 				rod["material"], rod["length_mm"], rod["diameter_mm"], rod["density"], v_impact,
-				plate["bhn"], angle, 7850.0, rod["bhn"])
+				bhn, angle, 7850.0, rod["bhn"])
 		var resistance = RodErosion.resistance_for_depth(max_depth, rod["length_mm"], v_impact, rod["density"])
 		material = plate["material"]
 		density = get_density(material)
@@ -233,6 +260,9 @@ static func shoot_rod(rod, layers, result, rng):
 				fragment_mass(material, v, rod["diameter_mm"]), 25.0, 0.3, 400, density)
 
 static func shoot_heat(warhead, layers, result, rng):
+	# note: 75 is a guess, real fuses start to fail somewhere there and this one never does
+	if result["obliquity"] > 75:
+		result["warnings"].append("over 75 degrees: a real fuse could fail, here it always works")
 	var cos_angle = cos(deg_to_rad(min(result["obliquity"], 85.0)))
 	var luck = max(0.3, rng.randfn(1.0, HEAT_SCATTER))
 	var distance = warhead["standoff_mm"]
@@ -255,7 +285,10 @@ static func shoot_heat(warhead, layers, result, rng):
 			var hole_speed = v / (1 + sqrt(density / jet["density"]))
 			# the jet is about 10 mm wide
 			result["layers"].append(Impact.impact_response(material, "copper", v * cos_angle, hole_speed, thickness, 10.0))
-			if material != "armour_steel" and light_depth > 0:
+			if Materials.materials[material].has("jet_factor"):
+				# somebody worked it out for this material, so the density isn't needed
+				thickness *= Materials.materials[material]["jet_factor"]
+			elif material != "armour_steel" and light_depth > 0:
 				thickness *= depth / light_depth
 		used += thickness / cos_angle
 		if used >= depth:

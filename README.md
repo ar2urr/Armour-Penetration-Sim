@@ -28,7 +28,7 @@ If it runs slowly, turn on **Fast mode** at the top right. It replaces the 3D ta
 - Look at a tank from the outside, or use X-ray to see the crew, ammo, fuel and engine.
 - Pause a shot, slow it down up to 30 times or drag the slider to any moment.
 - Keep firing at the same tank with **Multiple shots**. Holes, broken parts and wounds stay until you repair it.
-- Draw your own shell and armour, or set them up with sliders, and test them against each other. There are 60 materials, from armour steel to ice and plywood.
+- Draw your own shell and armour, or set them up with sliders, and test them against each other. There are 61 materials, from armour steel to ice and plywood.
 
 ### Arcade shield for custom designs
 
@@ -63,8 +63,10 @@ Other parts are estimates or guesses:
 
 - The composite armour of modern tanks is secret, so those values are estimates.
 - Fires, explosions and who can still fight are guesses, chosen to be believable.
-- The real rounds are adjusted to match their published penetration. They don't prove that the physics is right.
-- Reactive armour never gets used up, and active protection systems don't stop anything.
+- The real rounds and most of the simple shells are adjusted to match their published penetration. They don't prove that the physics is right.
+- Reactive armour works once at every place. How much it adds comes from published estimates. Active protection systems don't stop anything.
+- Shells that hit at more than 70° usually bounce off. That rule comes from War Thunder, not from firing tests.
+- 71 of the 167 real rounds have a weight, speed or other value that is estimated. The game shows which.
 - Camouflage, hatches, boxes and other details on the tanks are only for looks. A shell doesn't notice them.
 
 [docs/physics-models.md](docs/physics-models.md) explains every model, how far to trust it and where the numbers come from.
@@ -117,6 +119,8 @@ godot --headless --path game --script res://tests/test_screen.gd
 godot --headless --path game --script res://tests/test_filler_fx.gd
 godot --headless --path game --script res://tests/test_arcade_shield.gd
 ```
+
+GitHub runs all of these for every pull request and every push to `main`.
 
 `test_solver.gd` checks that Godot and Python give the same answers. If you change the physics, change both versions. The [docs](docs/physics-models.md#godot-version) explain how.
 

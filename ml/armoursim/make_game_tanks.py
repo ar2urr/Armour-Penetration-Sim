@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from .make_game_rounds import simple_shells
 from .tanks import build_tank, build_test_stand, steel_weight, tanks, tanks_file
 
 game_data = Path(__file__).resolve().parents[2] / "game/data"
@@ -20,7 +21,7 @@ def game_files():
         rows.append({"id": tank["id"], "name": tank["name"], "nation": spec.get("nation", ""), "year": spec.get("year", 0),
                      "era": spec.get("era", "Test stands"), "weight_t": spec.get("weight_t", 0), "note": spec.get("note", ""),
                      "armour_t": round(steel_weight(tank), 1)})
-    files["tanks.json"] = json.dumps({"shells": tanks_file["shells"], "tanks": rows}, indent=1) + "\n"
+    files["tanks.json"] = json.dumps({"shells": simple_shells(tanks_file["shells"]), "tanks": rows}, indent=1) + "\n"
     return files
 
 if __name__ == "__main__":
