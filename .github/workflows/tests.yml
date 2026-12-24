@@ -1,0 +1,47 @@
+# runs all the tests after every push and for every pull request
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest version that has to work, and a new one
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install numpy pytest
+      - run: python -m pytest
+        working-directory: ml
+
+  godot:
+    runs-on: ubuntu-latest
+    env:
+      GODOT: Godot_v4.8-stable_linux.x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get Godot
+        run: |
+          curl -fsSLO https://github.com/godotengine/godot/releases/download/4.8-stable/$GODOT.zip
+          unzip -q $GODOT.zip
+      # makes the .godot folder, which is not in git
+      - name: Import the project
+        run: ./$GODOT --headless --path game --import
+      - name: Run the tests
+        run: |
+          for name in solver tanks drawing screen filler_fx arcade_shield; do
+            echo "test_$name"
+            ./$GODOT --headless --path game --script res://tests/test_$name.gd
+          done
